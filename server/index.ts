@@ -73,6 +73,17 @@ app.use('/api', (_req, res) => {
 
 if (fs.existsSync(dist)) {
   app.use(express.static(dist, { index: false, maxAge: '1h' }));
+
+  /*
+   * Domain-Verifikation fuer die Android-App (TWA). Muss vor dem Catch-all
+   * stehen, sonst kommt index.html zurueck und Chrome zeigt die Adressleiste.
+   */
+  app.get('/.well-known/assetlinks.json', (_req, res) => {
+    res.type('application/json');
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    res.sendFile(path.join(dist, '.well-known', 'assetlinks.json'));
+  });
+
   app.get('*', (_req, res) => {
     res.sendFile(path.join(dist, 'index.html'));
   });
