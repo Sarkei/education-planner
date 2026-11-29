@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sarkei.education",
+      "sha256_cert_fingerprints": [
+        "E9:48:AD:2C:CB:4F:29:02:57:8D:45:B5:A6:E6:6E:44:FF:DF:35:EA:D2:F5:70:6E:C2:35:C3:63:C3:AD:C7:2E"
+      ]
+    }
+  }
+]

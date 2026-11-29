@@ -1,0 +1,87 @@
+name: Android-APK
+
+# Baut bei jedem Tag v* eine installierbare APK und hängt sie ans Release.
+# Manuell über "Run workflow" ebenfalls möglich (ohne Release, nur Artifact).
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Bubblewrap installieren
+        run: npm install -g @bubblewrap/cli@1.28.0
+
+      - name: Android SDK bereitstellen
+        run: |
+          # Bubblewrap fragt beim ersten Lauf nach dem SDK-Pfad; die Umgebungs-
+          # variable ersetzt die Rückfrage.
+          yes | bubblewrap doctor || true
+
+      - name: Signaturschlüssel wiederherstellen
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p "$HOME/keys"
+          echo "$KEYSTORE_B64" | base64 -d > "$HOME/keys/app.keystore"
+          ls -la "$HOME/keys"
+
+      - name: APK bauen
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          set -euo pipefail
+          cd twa
+          bubblewrap build \
+            --skipPwaValidation \
+            --signingKeyPath "$HOME/keys/app.keystore" \
+            --signingKeyAlias sarkei \
+            --keystorePassword "$KS_PASS" \
+            --keyPassword "$KS_PASS" \
+            --versionName "${GITHUB_REF_NAME#v}" || {
+              echo "Erster Versuch fehlgeschlagen - Log siehe oben"; exit 1; }
+
+      - name: APK umbenennen
+        id: benennen
+        run: |
+          cd twa
+          APK=$(ls -t *.apk | head -1)
+          ZIEL="Bildung-${GITHUB_REF_NAME:-manuell}.apk"
+          mv "$APK" "$ZIEL"
+          echo "datei=$ZIEL" >> "$GITHUB_OUTPUT"
+          echo "APK: $ZIEL ($(stat -c%s "$ZIEL") Bytes)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: twa/${{ steps.benennen.outputs.datei }}
+
+      - name: Ans Release hängen
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: twa/${{ steps.benennen.outputs.datei }}
+          name: ${{ github.ref_name }}
+          body: |
+            Installierbare Android-App (TWA) für Bildung.
+
+            1. APK herunterladen
+            2. Öffnen -> "Installation aus unbekannter Quelle zulassen"
+            3. App startet wie die Website, ohne Adressleiste
+
+            Nach jedem Update dieselbe APK neu installieren — der Signaturschlüssel
+            bleibt gleich, deshalb funktioniert das ohne Deinstallation.
