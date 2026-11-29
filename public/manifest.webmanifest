@@ -1,7 +1,7 @@
 {
-  "name": "Education Planner",
-  "short_name": "Education",
-  "description": "Education Planner — eigene App.",
+  "name": "Education",
+  "short_name": "Bildung",
+  "description": "Education — eigene App.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0e1211",
@@ -31,6 +31,5 @@
       "sizes": "180x180",
       "type": "image/png"
     }
-  ],
-  "_hinweis": "Akzent dieser App: #6b93c4 — steht in kit/paletten.json"
+  ]
 }
