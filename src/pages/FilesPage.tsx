@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Folder,
+  FolderOpen,
   FolderUp,
+  FileText,
   ClipboardPaste,
   Copy,
   CopyPlus,
@@ -169,6 +172,23 @@ export function FilesPage() {
   const currentTitle = breadcrumb.length ? breadcrumb[breadcrumb.length - 1].name : 'Alle Dateien';
   /** Zielordner für neue Dateien: der Ordner der offenen Datei, sonst die Baumauswahl. */
   const folderForNew = openFile?.parentId ?? selectedFolder;
+
+  /**
+   * Was direkt im gewählten Ordner liegt. Ohne diese Liste zeigte die Ansicht
+   * bei einem Ordner nur den Namen — der Eindruck „nur Ordner, keine Dateien"
+   * entstand genau dadurch.
+   */
+  const inhalt = useMemo(() => {
+    const kinder = nodes.filter((n) => (n.parentId ?? null) === (selectedFolder ?? null));
+    return {
+      ordner: kinder
+        .filter((n) => n.kind === 'folder')
+        .sort((a, b) => a.name.localeCompare(b.name, 'de')),
+      dateien: kinder
+        .filter((n) => n.kind === 'file')
+        .sort((a, b) => a.name.localeCompare(b.name, 'de')),
+    };
+  }, [nodes, selectedFolder]);
 
   function toggle(id: string) {
     setExpanded((prev) => {
@@ -559,30 +579,96 @@ export function FilesPage() {
             {openFileId ? (
               <EditorPane nodeId={openFileId} />
             ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-                <p className="serif text-lg">{selectedFolder ? currentTitle : 'Wähle links eine Datei'}</p>
-                <p className="max-w-sm text-[12px] text-muted">
-                  PDF, Word, Excel, PowerPoint, Text und Markdown öffnen sich hier rechts — der Ordnerbaum bleibt links
-                  stehen. Dateien kannst du auch einfach in dieses Fenster ziehen.
-                </p>
-                <div className="flex flex-wrap justify-center gap-1.5">
-                  <button className="btn btn-ghost !py-1.5 text-xs" onClick={() => setNewFolderOpen(true)}>
-                    <FolderPlus className="h-3.5 w-3.5" /> Ordner
-                  </button>
-                  <button
-                    className="btn btn-ghost !py-1.5 text-xs"
-                    onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
-                  >
-                    <FilePlus className="h-3.5 w-3.5" /> Datei
-                  </button>
-                  <button className="btn btn-ghost !py-1.5 text-xs" onClick={() => fileInput.current?.click()}>
-                    <Upload className="h-3.5 w-3.5" /> Dateien
-                  </button>
-                  <button className="btn btn-primary !py-1.5 text-xs" onClick={() => setOrdnerUpload(true)}>
-                    <FolderUp className="h-3.5 w-3.5" /> Ordner
-                  </button>
+              <>
+                {/*
+                 * Inhalt des gewählten Ordners.
+                 *
+                 * Vorher stand hier nur der Ordnername und ein Hilfetext — man sah
+                 * nie, was drin liegt. Bei importierten Ordnerbäumen (hundert Dateien
+                 * über viele Ebenen) war damit nicht erkennbar, ob überhaupt Dateien
+                 * angekommen sind. Jetzt: Ordner als Kacheln, Dateien als Liste mit
+                 * Name, Größe und Datum; Doppelklick bzw. Tipp öffnet.
+                 */}
+                <div className="flex h-full min-h-0 flex-col">
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--line)] px-3 py-2">
+                    <div className="mr-auto flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
+                      <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                      <span className="truncate">{selectedFolder ? currentTitle : 'Alle Dateien'}</span>
+                      <span className="shrink-0 tabular-nums">
+                        · {inhalt.ordner.length} Ordner, {inhalt.dateien.length} Dateien
+                      </span>
+                    </div>
+                    <button className="btn btn-ghost !py-1 text-xs" onClick={() => setNewFolderOpen(true)}>
+                      <FolderPlus className="h-3.5 w-3.5" /> Ordner
+                    </button>
+                    <button
+                      className="btn btn-ghost !py-1 text-xs"
+                      onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
+                    >
+                      <FilePlus className="h-3.5 w-3.5" /> Datei
+                    </button>
+                    <button className="btn btn-ghost !py-1 text-xs" onClick={() => fileInput.current?.click()}>
+                      <Upload className="h-3.5 w-3.5" /> Dateien
+                    </button>
+                    <button className="btn btn-primary !py-1 text-xs" onClick={() => setOrdnerUpload(true)}>
+                      <FolderUp className="h-3.5 w-3.5" /> Ordner
+                    </button>
+                  </div>
+
+                  <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
+                    {inhalt.ordner.length === 0 && inhalt.dateien.length === 0 ? (
+                      <p className="px-2 py-10 text-center text-[12px] text-muted">
+                        Dieser Ordner ist leer. Dateien kannst du auch einfach in dieses Fenster ziehen.
+                      </p>
+                    ) : (
+                      <div className="space-y-4">
+                        {inhalt.ordner.length > 0 && (
+                          <div>
+                            <p className="label">Ordner</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {inhalt.ordner.map((o) => (
+                                <button
+                                  key={o.id}
+                                  className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-2.5 py-1.5 text-[12px] transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                                  onClick={() => openNode(o)}
+                                >
+                                  <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                                  <span className="max-w-[220px] truncate">{o.name}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {inhalt.dateien.length > 0 && (
+                          <div>
+                            <p className="label">Dateien</p>
+                            <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+                              {inhalt.dateien.map((f) => (
+                                <li key={f.id}>
+                                  <button
+                                    className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-[var(--accent-soft)]"
+                                    onClick={() => openNode(f)}
+                                  >
+                                    <FileText className="h-4 w-4 shrink-0 text-muted" />
+                                    <span className="min-w-0 flex-1 truncate text-[12.5px]">{f.name}</span>
+                                    <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
+                                      {groesseText(f.size)}
+                                    </span>
+                                    <span className="hidden shrink-0 text-[10.5px] text-muted sm:inline">
+                                      {new Date(f.updatedAt).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}
+                                    </span>
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              </>
             )}
             </div>
             <AssistentChat
@@ -672,4 +758,12 @@ export function FilesPage() {
       )}
     </Shell>
   );
+}
+
+/** Dateigröße kurz und lesbar (B, KB, MB, GB). */
+function groesseText(bytes: number): string {
+  if (!bytes) return '0 B';
+  const einheit = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.min(einheit.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${einheit[i]}`;
 }
