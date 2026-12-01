@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FolderUp,
   ClipboardPaste,
   Copy,
   CopyPlus,
@@ -25,6 +26,7 @@ import { ContextMenu, type MenuEntry } from '../components/ContextMenu';
 import { CreateFileDialog } from '../components/CreateFileDialog';
 import { EditorPane } from '../components/EditorPane';
 import { AssistentChat, AssistentKnopf } from '../components/AssistentChat';
+import { OrdnerUpload } from '../components/OrdnerUpload';
 import type { NodeItem } from '../lib/types';
 
 const CHUNK = 8 * 1024 * 1024;
@@ -61,6 +63,8 @@ export function FilesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
+  /** Ordner-Upload-Dialog (Rechner oder Google Drive). */
+  const [ordnerUpload, setOrdnerUpload] = useState(false);
   const [folderName, setFolderName] = useState('');
   const [shareNode, setShareNode] = useState<NodeItem | null>(null);
   const [renaming, setRenaming] = useState<NodeItem | null>(null);
@@ -411,9 +415,22 @@ export function FilesPage() {
           <FilePlus className="h-3.5 w-3.5" /> Datei
         </button>
       </div>
-      <button className="btn btn-ghost mb-2 w-full !py-1.5 text-xs" onClick={() => fileInput.current?.click()}>
-        <Upload className="h-3.5 w-3.5" /> Hochladen
-      </button>
+      <div className="mb-2 flex gap-1.5">
+        <button
+          className="btn btn-ghost flex-1 !py-1.5 text-xs"
+          onClick={() => fileInput.current?.click()}
+          title="Einzelne Dateien hochladen"
+        >
+          <Upload className="h-3.5 w-3.5" /> Dateien
+        </button>
+        <button
+          className="btn btn-ghost flex-1 !py-1.5 text-xs"
+          onClick={() => setOrdnerUpload(true)}
+          title="Ganzen Ordner hochladen — vom Rechner oder aus Google Drive"
+        >
+          <FolderUp className="h-3.5 w-3.5" /> Ordner
+        </button>
+      </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-auto">
         <p className="label mt-2">Meine Dateien</p>
         {loading ? (
@@ -506,8 +523,11 @@ export function FilesPage() {
             <span className="truncate text-[11px] text-muted">{currentTitle}</span>
             <div className="ml-auto flex items-center gap-1.5">
               <AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />
-              <button className="btn btn-primary !py-1 text-xs" onClick={() => fileInput.current?.click()}>
-                <Upload className="h-3.5 w-3.5" /> Hochladen
+              <button className="btn btn-ghost !py-1 text-xs" onClick={() => fileInput.current?.click()}>
+                <Upload className="h-3.5 w-3.5" /> Dateien
+              </button>
+              <button className="btn btn-primary !py-1 text-xs" onClick={() => setOrdnerUpload(true)}>
+                <FolderUp className="h-3.5 w-3.5" /> Ordner
               </button>
             </div>
           </div>
@@ -555,8 +575,11 @@ export function FilesPage() {
                   >
                     <FilePlus className="h-3.5 w-3.5" /> Datei
                   </button>
-                  <button className="btn btn-primary !py-1.5 text-xs" onClick={() => fileInput.current?.click()}>
-                    <Upload className="h-3.5 w-3.5" /> Hochladen
+                  <button className="btn btn-ghost !py-1.5 text-xs" onClick={() => fileInput.current?.click()}>
+                    <Upload className="h-3.5 w-3.5" /> Dateien
+                  </button>
+                  <button className="btn btn-primary !py-1.5 text-xs" onClick={() => setOrdnerUpload(true)}>
+                    <FolderUp className="h-3.5 w-3.5" /> Ordner
                   </button>
                 </div>
               </div>
@@ -570,6 +593,15 @@ export function FilesPage() {
           </div>
         </main>
       </div>
+
+      {ordnerUpload && (
+        <OrdnerUpload
+          parentId={folderForNew}
+          parentName={currentTitle}
+          onClose={() => setOrdnerUpload(false)}
+          onFertig={() => void load()}
+        />
+      )}
 
       <input
         ref={fileInput}

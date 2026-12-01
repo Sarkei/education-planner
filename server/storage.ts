@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
 
 /** Wurzel im Container; im Compose auf ein NAS-Volume gemountet. */
 export const FILES_ROOT = process.env.FILES_ROOT || '/data/files';
@@ -47,10 +48,21 @@ export async function writeAtomic(target: string, data: Buffer | NodeJS.Readable
   if (Buffer.isBuffer(data)) {
     await fs.promises.writeFile(tmp, data);
   } else {
+    /*
+     * Zwei Arten von Strömen kommen hier an:
+     *   - Node-Stream mit `.pipe()` (Dateisystem, alte Aufrufer)
+     *   - Web-ReadableStream aus `fetch` (Drive-Import)
+     * Ohne die Umwandlung wirft `data.pipe` einen TypeError, die Temp-Datei
+     * bleibt mit 0 Bytes liegen und der Upload gilt als fehlgeschlagen
+     * (genau das passierte beim ersten Drive-Import).
+     */
+    const strom = typeof (data as unknown as { pipe?: unknown }).pipe === 'function'
+      ? data
+      : (Readable.fromWeb(data as unknown as import('node:stream/web').ReadableStream) as unknown as NodeJS.ReadableStream);
     await new Promise<void>((resolve, reject) => {
       const out = fs.createWriteStream(tmp);
-      data.pipe(out);
-      data.on('error', reject);
+      strom.pipe(out);
+      strom.on('error', reject);
       out.on('error', reject);
       out.on('finish', () => resolve());
     });

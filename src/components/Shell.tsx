@@ -28,8 +28,16 @@ export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-[var(--line)] bg-[var(--bg)] px-4 py-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
+      {/*
+       * Kopfzeile über die volle Breite — wie der Inhalt darunter.
+       *
+       * Vorher stand hier `mx-auto max-w-7xl`: Der Kopf war auf 1280 px
+       * begrenzt und mittig, während der Dateibereich und die Assistent-Spalte
+       * bis zum Fensterrand liefen. Auf breiten Bildschirmen endete die
+       * Kopfzeile dadurch sichtbar vor dem Inhalt.
+       */}
+      <header className="w-full border-b border-[var(--line)] bg-[var(--bg)] px-4 py-3">
+        <div className="flex w-full flex-wrap items-center gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--accent-soft)]">
               <Files className="h-4 w-4 text-[var(--accent)]" />

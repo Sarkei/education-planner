@@ -7,6 +7,7 @@ import { attachUser, fail } from './guards';
 import { authRouter } from './auth';
 import { nodesRouter } from './nodes';
 import { uploadsRouter } from './uploads';
+import { driveImportRouter } from './driveImport';
 import { sharesRouter } from './shares';
 import { assistentRouter } from './assistent-route';
 import { officeRouter } from './onlyoffice';
@@ -62,6 +63,7 @@ app.use(
 );
 app.use('/api/nodes', nodesRouter);
 app.use('/api/uploads', uploadsRouter);
+app.use('/api/drive-import', driveImportRouter);
 app.use('/api/shares', sharesRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/assistent', assistentRouter);
