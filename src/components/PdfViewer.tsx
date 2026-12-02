@@ -101,7 +101,14 @@ export function PdfViewer({ url, name }: { url: string; name: string }) {
           ...(ohneWasm ? { useWasm: false } : {}),
         }).promise) as unknown as PdfDokument;
         if (abgebrochen) {
-          void geladen.destroy();
+          /*
+           * Wird die Datei gewechselt, während das Laden noch läuft, landet das
+           * Dokument hier. `destroy` ist dann je nach Stand der Lade-Kette noch
+           * nicht vorhanden — ein direkter Aufruf wirft „x.destroy is not a
+           * function" und reißt die ganze App ab (leere Seite, schwarzer
+           * Bereich). Deshalb prüfen statt annehmen.
+           */
+          if (typeof geladen?.destroy === 'function') void geladen.destroy();
           return;
         }
         setDok(geladen);
@@ -180,11 +187,11 @@ export function PdfViewer({ url, name }: { url: string; name: string }) {
     };
   }, [dok, seite, zoom, ohneWasm]);
 
-  // Beim Schließen aufräumen
+  // Beim Schließen aufräumen — `destroy` nur aufrufen, wenn es wirklich da ist.
   useEffect(
     () => () => {
       aufgabe.current?.cancel();
-      void dok?.destroy();
+      if (typeof dok?.destroy === 'function') void dok.destroy();
     },
     [dok],
   );

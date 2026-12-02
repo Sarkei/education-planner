@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './lib/auth';
 import { LoginPage } from './pages/LoginPage';
 import { FilesPage } from './pages/FilesPage';
@@ -6,6 +6,7 @@ import { AdminPage } from './pages/AdminPage';
 import { TrashPage } from './pages/TrashPage';
 import { SearchPage } from './pages/SearchPage';
 import { BenachrichtigungenPage } from './pages/BenachrichtigungenPage';
+import { FehlerGrenze } from './components/FehlerGrenze';
 
 function useHashRoute(): string {
   const [route, setRoute] = useState(() => location.hash || '#/files');
@@ -21,6 +22,12 @@ function Router() {
   const route = useHashRoute();
   const { user, loading } = useAuth();
 
+  /**
+   * Jede Seite bekommt eine eigene Fehlergrenze, damit ein Fehler in einer
+   * Ansicht nicht die ganze App leert (schwarzer Bildschirm ohne Hinweis).
+   */
+  const umrahmt = (seite: ReactNode) => <FehlerGrenze>{seite}</FehlerGrenze>;
+
   if (loading) {
     return <div className="flex h-full items-center justify-center text-sm text-muted">Lädt …</div>;
   }
@@ -28,12 +35,12 @@ function Router() {
 
   // Datei öffnen läuft über die zweispaltige Dateien-Ansicht (Baum links, Dokument rechts).
   // #/edit/<id> bleibt gültig, damit alte Links und Lesezeichen weiter funktionieren.
-  if (route.startsWith('#/edit/')) return <FilesPage />;
-  if (route.startsWith('#/search')) return <SearchPage />;
-  if (route.startsWith('#/trash')) return <TrashPage />;
-  if (route.startsWith('#/benachrichtigungen')) return <BenachrichtigungenPage />;
-  if (route.startsWith('#/users')) return <AdminPage />;
-  return <FilesPage />;
+  if (route.startsWith('#/edit/')) return umrahmt(<FilesPage />);
+  if (route.startsWith('#/search')) return umrahmt(<SearchPage />);
+  if (route.startsWith('#/trash')) return umrahmt(<TrashPage />);
+  if (route.startsWith('#/benachrichtigungen')) return umrahmt(<BenachrichtigungenPage />);
+  if (route.startsWith('#/users')) return umrahmt(<AdminPage />);
+  return umrahmt(<FilesPage />);
 }
 
 export function App() {

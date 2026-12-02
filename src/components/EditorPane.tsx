@@ -57,6 +57,14 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const editorRef = useRef<{ destroyEditor: () => void } | null>(null);
   const containerId = useRef(`office-${Math.random().toString(36).slice(2)}`);
+  /**
+   * Eigener Halter für den Editor. ONLYOFFICE schreibt seinen Rahmen selbst in
+   * diesen Knoten und entfernt ihn beim Abbau — deshalb darf React diesen Teil
+   * nicht verwalten (`dangerouslySetInnerHTML` leer, damit React keine Kinder
+   * erwartet). Ohne das räumt React beim Dateiwechsel einen Knoten weg, den der
+   * Editor bereits entfernt hat, und die Seite wird leer.
+   */
+  const halterRef = useRef<HTMLDivElement | null>(null);
 
   // Zustand für das Auto-Speichern
   const tippTimer = useRef<number | null>(null);
@@ -179,8 +187,22 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
       disposed = true;
       window.clearInterval(timer);
       if (ungesichert.current) void sichereOffice();
-      editorRef.current?.destroyEditor();
+      /*
+       * Reihenfolge ist wichtig: erst den Editor abbauen, dann den Halter leeren.
+       * ONLYOFFICE hängt seinen Rahmen in diesen Knoten; baut man ihn nicht
+       * selbst ab, entfernt React beim Wechsel einen Knoten, den der Editor
+       * schon aus dem Baum genommen hat — „removeChild: not a child of this
+       * node", und die Seite wird leer (das war der schwarze Bildschirm beim
+       * Dateiwechsel).
+       */
+      try {
+        editorRef.current?.destroyEditor();
+      } catch {
+        /* Editor war schon weg */
+      }
       editorRef.current = null;
+      const halter = halterRef.current;
+      if (halter) halter.innerHTML = '';
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node?.id, isOffice]);
@@ -421,7 +443,17 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
           )}
         </div>
       ) : isOffice ? (
-        <div id={containerId.current} className="min-h-0 flex-1" />
+        /*
+         * Zwei Etagen: der äußere Knoten gehört React, der innere dem Editor.
+         * ONLYOFFICE bekommt die ID des inneren und verwaltet dessen Kinder
+         * selbst; React fasst sie nicht an. `dangerouslySetInnerHTML={{ __html: '' }}`
+         * sagt React ausdrücklich, dass der Inhalt nicht von ihm stammt —
+         * ohne diesen Hinweis vergleicht React beim Aufräumen einen Baum, den
+         * der Editor längst verändert hat („removeChild: not a child").
+         */
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div ref={halterRef} id={containerId.current} className="min-h-0 flex-1" dangerouslySetInnerHTML={{ __html: '' }} />
+        </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <ShieldAlert className="h-6 w-6 text-muted" />
