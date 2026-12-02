@@ -12,6 +12,7 @@ import { sharesRouter } from './shares';
 import { assistentRouter } from './assistent-route';
 import { officeRouter } from './onlyoffice';
 import { searchRouter } from './search';
+import { annotateRouter } from './annotate';
 import { startIndexer } from './indexer';
 import { ensureDirs } from './storage';
 import { pushRouter, sendePushAnNutzer } from './push-route';
@@ -62,6 +63,7 @@ app.use(
   benachrichtigungsRouter(pool as never, (req) => (req as { userId?: number }).userId ?? null),
 );
 app.use('/api/nodes', nodesRouter);
+app.use('/api/nodes', annotateRouter);
 app.use('/api/uploads', uploadsRouter);
 app.use('/api/drive-import', driveImportRouter);
 app.use('/api/shares', sharesRouter);

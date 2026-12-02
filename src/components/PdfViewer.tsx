@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Loader2, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
+import { api } from '../lib/api';
+import { PdfZeichnen, type SeitenAnmerkungen } from './PdfZeichnen';
 
 /**
  * PDF-Ansicht mit pdf.js auf einer Leinwand.
@@ -67,7 +69,19 @@ type PdfDokument = {
   destroy: () => Promise<void>;
 };
 
-export function PdfViewer({ url, name }: { url: string; name: string }) {
+export function PdfViewer({
+  url,
+  name,
+  nodeId,
+  darfBearbeiten = false,
+}: {
+  url: string;
+  name: string;
+  /** Kennung des Dokuments — wird zum Speichern der Anmerkungen gebraucht. */
+  nodeId?: string;
+  /** Nur mit Schreibrecht erscheint die Werkzeugleiste. */
+  darfBearbeiten?: boolean;
+}) {
   const [dok, setDok] = useState<PdfDokument | null>(null);
   const [seite, setSeite] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -76,6 +90,18 @@ export function PdfViewer({ url, name }: { url: string; name: string }) {
   /** Zweiter Anlauf ohne WebAssembly, falls ein Bild nicht dekodiert werden konnte. */
   const [ohneWasm, setOhneWasm] = useState(false);
   const [gezeichnet, setGezeichnet] = useState(false);
+  /**
+   * Größe der gezeichneten Seite in CSS-Pixeln und der Faktor Punkte → Pixel.
+   * Die Zeichenebene darüber braucht beides, um Striche richtig zu platzieren
+   * und beim Speichern wieder in PDF-Punkte zurückzurechnen.
+   */
+  const [seitenGroesse, setSeitenGroesse] = useState({ breite: 0, hoehe: 0, skala: 1 });
+  /** Anmerkungen je Seite; gespeichert wird in PDF-Punkten. */
+  const [anmerkungen, setAnmerkungen] = useState<Record<number, SeitenAnmerkungen>>({});
+  const [speichert, setSpeichert] = useState(false);
+  /** Erhöht sich nach dem Speichern: Datei neu laden, Zeichnung verwerfen. */
+  const [stand, setStand] = useState(0);
+  const [hinweis, setHinweis] = useState<string | null>(null);
   const leinwand = useRef<HTMLCanvasElement | null>(null);
   const aufgabe = useRef<{ cancel: () => void } | null>(null);
 
@@ -125,7 +151,8 @@ export function PdfViewer({ url, name }: { url: string; name: string }) {
     return () => {
       abgebrochen = true;
     };
-  }, [url, ohneWasm]);
+    // `stand` ändert sich nach dem Speichern der Anmerkungen — dann neu laden.
+  }, [url, ohneWasm, stand]);
 
   // Aktuelle Seite zeichnen
   useEffect(() => {
@@ -165,7 +192,11 @@ export function PdfViewer({ url, name }: { url: string; name: string }) {
         aufgabe.current = lauf;
         await lauf.promise;
         aufgabe.current = null;
-        if (!abgebrochen) setGezeichnet(true);
+        if (!abgebrochen) {
+          setGezeichnet(true);
+          // Für die Zeichenebene und die Umrechnung beim Speichern.
+          setSeitenGroesse({ breite: Math.floor(viewport.width), hoehe: Math.floor(viewport.height), skala });
+        }
       } catch (e) {
         if (abgebrochen || (e instanceof Error && /cancel/i.test(e.message))) return;
         const meldung = e instanceof Error ? e.message : 'Seite konnte nicht gezeichnet werden.';
@@ -201,6 +232,35 @@ export function PdfViewer({ url, name }: { url: string; name: string }) {
     [dok],
   );
 
+  /**
+   * Anmerkungen ins PDF schreiben lassen.
+   *
+   * Der Browser kann ein PDF nicht ändern — der Server hängt die Striche und
+   * Texte mit pdf-lib hinein und sichert vorher eine Version. Danach wird die
+   * Datei neu geladen, damit das Ergebnis zu sehen ist; die Zeichnung im
+   * Browser wird verworfen, weil sie jetzt im PDF steckt.
+   */
+  async function speichereAnmerkungen() {
+    const seiten = Object.entries(anmerkungen)
+      .map(([nr, a]) => ({ seite: Number(nr), striche: a.striche, texte: a.texte }))
+      .filter((s) => s.striche.length || s.texte.length);
+    if (!seiten.length || !nodeId) return;
+    setSpeichert(true);
+    setHinweis(null);
+    try {
+      const antwort = await api<{ anmerkungen: number; version: number }>(`/nodes/${nodeId}/annotate`, {
+        body: { seiten },
+      });
+      setAnmerkungen({});
+      setStand((s) => s + 1);
+      setHinweis(`${antwort.anmerkungen} Anmerkung(en) ins PDF geschrieben · Version ${antwort.version}`);
+    } catch (e) {
+      setHinweis(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
+    } finally {
+      setSpeichert(false);
+    }
+  }
+
   if (fehler) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
@@ -215,6 +275,14 @@ export function PdfViewer({ url, name }: { url: string; name: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-soft)]">
+      {hinweis && (
+        <p className="flex items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--accent-soft)] px-3 py-1.5 text-[11.5px]">
+          <span className="truncate">{hinweis}</span>
+          <button className="btn btn-ghost !px-1.5 !py-0.5" onClick={() => setHinweis(null)} title="Hinweis schließen">
+            ×
+          </button>
+        </p>
+      )}
       <div className="flex flex-1 items-start justify-center overflow-auto p-4">
         {laedt && !dok ? (
           <div className="flex items-center gap-2 self-center text-[12px] text-muted">
@@ -222,10 +290,26 @@ export function PdfViewer({ url, name }: { url: string; name: string }) {
           </div>
         ) : (
           <>
-            <canvas
-              ref={leinwand}
-              className={`max-w-full rounded-lg bg-white shadow-lg ${gezeichnet ? '' : 'min-h-[40vh] min-w-[70%]'}`}
-            />
+            <div className="relative" style={{ width: seitenGroesse.breite || undefined, height: seitenGroesse.hoehe || undefined }}>
+              <canvas
+                ref={leinwand}
+                className={`block max-w-full rounded-lg bg-white shadow-lg ${gezeichnet ? '' : 'min-h-[40vh] min-w-[70%]'}`}
+              />
+              {gezeichnet && seitenGroesse.breite > 0 && (
+                <PdfZeichnen
+                  breite={seitenGroesse.breite}
+                  hoehe={seitenGroesse.hoehe}
+                  skala={seitenGroesse.skala}
+                  seite={seite}
+                  anmerkungen={anmerkungen}
+                  setAnmerkungen={setAnmerkungen}
+                  onSpeichern={() => void speichereAnmerkungen()}
+                  speichert={speichert}
+                  darfBearbeiten={darfBearbeiten}
+                  stand={stand}
+                />
+              )}
+            </div>
             {dok && !gezeichnet && !fehler && (
               <div className="pointer-events-none absolute flex items-center gap-2 text-[12px] text-muted">
                 <Loader2 className="h-4 w-4 animate-spin" /> Seite wird gezeichnet …

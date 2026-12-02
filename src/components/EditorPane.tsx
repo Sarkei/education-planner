@@ -419,7 +419,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
         </div>
       ) : isPdf ? (
         previewUrl ? (
-          <PdfViewer url={previewUrl} name={node.name} />
+          <PdfViewer url={previewUrl} name={node.name} nodeId={node.id} darfBearbeiten={canEdit} />
         ) : (
           <div className="flex flex-1 items-center justify-center">
             <Loader2 className="h-5 w-5 animate-spin text-muted" />
