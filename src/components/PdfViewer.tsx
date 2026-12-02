@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, Loader2, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
+
+/**
+ * PDF-Ansicht mit pdf.js auf einer Leinwand.
+ *
+ * Vorher steckte das PDF in einem <iframe>. Auf dem Rechner rendert Chrome das
+ * eingebaute PDF-Programm, deshalb sah es dort aus — auf Android (Chrome und
+ * das in der App verbaute WebView) gibt es dieses Programm aber nicht: der
+ * Rahmen bleibt schwarz. Eigenes Zeichnen funktioniert überall gleich und
+ * erlaubt zusätzlich Zoom und Seitenwechsel.
+ *
+ * Die Datei wird über den kurzlebigen Token geladen (fetch, damit auch der
+ * Fall ohne Header funktioniert); gezeichnet wird auf eine Leinwand.
+ */
+
+/** Breite einer Seite bei Zoom 1 (CSS-Pixel). */
+const BASIS_BREITE = 820;
+const ZOOM_SCHRITT = 1.25;
+
+/**
+ * Zusatzdaten für pdf.js. Ohne diese Angaben fehlen Standardschriften,
+ * Sonderzeichen-Tabellen und die Dekodierer für gescannte Bilder — dann bricht
+ * das Zeichnen bei einem Teil der PDFs ab (leere oder schwarze Fläche).
+ * Die Dateien kopiert `vite.config.ts` beim Bauen nach `dist/pdfjs/`.
+ */
+const DATEN = {
+  cMapUrl: '/pdfjs/cmaps/',
+  cMapPacked: true,
+  standardFontDataUrl: '/pdfjs/standard_fonts/',
+  wasmUrl: '/pdfjs/wasm/',
+  iccUrl: '/pdfjs/iccs/',
+};
+
+let pdfjsGeladen: Promise<typeof import('pdfjs-dist')> | null = null;
+
+/**
+ * pdf.js nachladen und den Arbeiter einrichten.
+ *
+ * Die normale Fassung braucht WebAssembly. Ältere Browser (und manche
+ * WebViews) können das nicht — dort fällt das Zeichnen komplett aus und es
+ * bleibt eine leere Fläche. Für diesen Fall gibt es die `legacy`-Fassung von
+ * pdf.js, die ohne WebAssembly arbeitet. Deshalb wird die normale Fassung nur
+ * dann genommen, wenn der Browser WebAssembly wirklich ausführen kann.
+ */
+async function ladePdfJs() {
+  if (!pdfjsGeladen) {
+    pdfjsGeladen = (async () => {
+      const kannWasm = typeof WebAssembly === 'object' && typeof WebAssembly.instantiate === 'function';
+      const lib = kannWasm ? await import('pdfjs-dist') : await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const worker = kannWasm
+        ? await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+        : await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
+      lib.GlobalWorkerOptions.workerSrc = worker.default;
+      return lib;
+    })();
+  }
+  return pdfjsGeladen;
+}
+
+type PdfDokument = {
+  numPages: number;
+  getPage: (nr: number) => Promise<{
+    getViewport: (o: { scale: number }) => { width: number; height: number };
+    render: (o: Record<string, unknown>) => { promise: Promise<void>; cancel: () => void };
+  }>;
+  destroy: () => Promise<void>;
+};
+
+export function PdfViewer({ url, name }: { url: string; name: string }) {
+  const [dok, setDok] = useState<PdfDokument | null>(null);
+  const [seite, setSeite] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [laedt, setLaedt] = useState(true);
+  /** Zweiter Anlauf ohne WebAssembly, falls ein Bild nicht dekodiert werden konnte. */
+  const [ohneWasm, setOhneWasm] = useState(false);
+  const [gezeichnet, setGezeichnet] = useState(false);
+  const leinwand = useRef<HTMLCanvasElement | null>(null);
+  const aufgabe = useRef<{ cancel: () => void } | null>(null);
+
+  // Dokument laden (die Bytes kommen über den Token-Link)
+  useEffect(() => {
+    let abgebrochen = false;
+    setLaedt(true);
+    setFehler(null);
+    setDok(null);
+    setSeite(1);
+    setGezeichnet(false);
+
+    void (async () => {
+      try {
+        const antwort = await fetch(url);
+        if (!antwort.ok) throw new Error(`PDF konnte nicht geladen werden (${antwort.status}).`);
+        const bytes = new Uint8Array(await antwort.arrayBuffer());
+        const lib = await ladePdfJs();
+        if (abgebrochen) return;
+        const geladen = (await lib.getDocument({
+          data: bytes,
+          ...DATEN,
+          ...(ohneWasm ? { useWasm: false } : {}),
+        }).promise) as unknown as PdfDokument;
+        if (abgebrochen) {
+          void geladen.destroy();
+          return;
+        }
+        setDok(geladen);
+      } catch (e) {
+        if (!abgebrochen) {
+          const meldung = e instanceof Error ? e.message : 'PDF konnte nicht geöffnet werden.';
+          setFehler(/invalid pdf|keine pdf/i.test(meldung) ? 'Die Datei ist kein gültiges PDF.' : meldung);
+        }
+      } finally {
+        if (!abgebrochen) setLaedt(false);
+      }
+    })();
+
+    return () => {
+      abgebrochen = true;
+    };
+  }, [url, ohneWasm]);
+
+  // Aktuelle Seite zeichnen
+  useEffect(() => {
+    if (!dok || !leinwand.current) return;
+    let abgebrochen = false;
+
+    void (async () => {
+      try {
+        aufgabe.current?.cancel();
+        const p = await dok.getPage(Math.min(Math.max(1, seite), dok.numPages));
+        if (abgebrochen) return;
+
+        // Auf die verfügbare Breite einpassen, aber nie über den Zoom hinaus
+        const eltern = leinwand.current?.parentElement;
+        const verfuegbar = Math.max(240, (eltern?.clientWidth ?? BASIS_BREITE) - 32);
+        const roh = p.getViewport({ scale: 1 });
+        const skala = Math.min(verfuegbar / roh.width, 3) * zoom;
+        const viewport = p.getViewport({ scale: skala });
+
+        const canvas = leinwand.current;
+        if (!canvas) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+        const kontext = canvas.getContext('2d');
+        if (!kontext) return;
+        // Weißer Grund: ohne ihn bleibt die Fläche durchsichtig und wirkt auf
+        // dunklem Hintergrund schwarz, wenn das PDF keinen eigenen Grund malt.
+        kontext.setTransform(dpr, 0, 0, dpr, 0, 0);
+        kontext.fillStyle = '#ffffff';
+        kontext.fillRect(0, 0, viewport.width, viewport.height);
+
+        const lauf = p.render({ canvasContext: kontext, viewport } as Record<string, unknown>);
+        aufgabe.current = lauf;
+        await lauf.promise;
+        aufgabe.current = null;
+        if (!abgebrochen) setGezeichnet(true);
+      } catch (e) {
+        if (abgebrochen || (e instanceof Error && /cancel/i.test(e.message))) return;
+        const meldung = e instanceof Error ? e.message : 'Seite konnte nicht gezeichnet werden.';
+        /*
+         * Scheitert das Zeichnen an einem Bildformat (JPEG2000, JBIG2), hilft
+         * oft der zweite Anlauf ohne die WebAssembly-Dekodierer: pdf.js nimmt
+         * dann die eingebaute Notlösung. Deshalb nur einmal umschalten.
+         */
+        if (!ohneWasm && /jpx|jbig2|wasm|decode|image/i.test(meldung)) {
+          setOhneWasm(true);
+          return;
+        }
+        setFehler(`Seite ${seite} konnte nicht gezeichnet werden: ${meldung}`);
+      }
+    })();
+
+    return () => {
+      abgebrochen = true;
+    };
+  }, [dok, seite, zoom, ohneWasm]);
+
+  // Beim Schließen aufräumen
+  useEffect(
+    () => () => {
+      aufgabe.current?.cancel();
+      void dok?.destroy();
+    },
+    [dok],
+  );
+
+  const weiter = useCallback(
+    (schritt: number) => setSeite((s) => Math.min(Math.max(1, s + schritt), dok?.numPages ?? 1)),
+    [dok],
+  );
+
+  if (fehler) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+        <ShieldAlert className="h-5 w-5 text-[var(--danger)]" />
+        <p className="max-w-md text-[12.5px] font-medium text-[var(--danger)]">{fehler}</p>
+        <p className="max-w-md text-[11px] text-muted">
+          {name} — über den Knopf oben rechts lässt sich die Datei herunterladen und im PDF-Programm des Geräts öffnen.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-soft)]">
+      <div className="flex flex-1 items-start justify-center overflow-auto p-4">
+        {laedt && !dok ? (
+          <div className="flex items-center gap-2 self-center text-[12px] text-muted">
+            <Loader2 className="h-4 w-4 animate-spin" /> PDF wird geladen …
+          </div>
+        ) : (
+          <>
+            <canvas
+              ref={leinwand}
+              className={`max-w-full rounded-lg bg-white shadow-lg ${gezeichnet ? '' : 'min-h-[40vh] min-w-[70%]'}`}
+            />
+            {dok && !gezeichnet && !fehler && (
+              <div className="pointer-events-none absolute flex items-center gap-2 text-[12px] text-muted">
+                <Loader2 className="h-4 w-4 animate-spin" /> Seite wird gezeichnet …
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {dok && (
+        <div className="flex flex-wrap items-center justify-center gap-1 border-t border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-[11.5px]">
+          <button
+            className="btn btn-ghost !px-2 !py-1"
+            onClick={() => weiter(-1)}
+            disabled={seite <= 1}
+            title="Vorige Seite"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <span className="min-w-[5.5rem] text-center tabular-nums text-muted">
+            Seite {seite} von {dok.numPages}
+          </span>
+          <button
+            className="btn btn-ghost !px-2 !py-1"
+            onClick={() => weiter(1)}
+            disabled={seite >= dok.numPages}
+            title="Nächste Seite"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+
+          <span className="mx-2 hidden h-4 w-px bg-[var(--line)] sm:block" />
+
+          <button
+            className="btn btn-ghost !px-2 !py-1"
+            onClick={() => setZoom((z) => Math.max(0.5, z / ZOOM_SCHRITT))}
+            title="Kleiner"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <span className="min-w-[3rem] text-center tabular-nums text-muted">{Math.round(zoom * 100)} %</span>
+          <button
+            className="btn btn-ghost !px-2 !py-1"
+            onClick={() => setZoom((z) => Math.min(4, z * ZOOM_SCHRITT))}
+            title="Größer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+          <button className="btn btn-ghost !px-2 !py-1" onClick={() => setZoom(1)} title="Originalgröße">
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+          <a
+            className="btn btn-ghost !px-2 !py-1"
+            href={url}
+            download={name}
+            title="Herunterladen und im PDF-Programm öffnen"
+          >
+            <Download className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}

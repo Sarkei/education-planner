@@ -75,6 +75,8 @@ export function FilesPage() {
   const [uploads, setUploads] = useState<Array<{ name: string; percent: number }>>([]);
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; node: NodeItem | null } | null>(null);
+  /** Zähler: erhöht sich, wenn der Assistent die offene Datei geändert hat. */
+  const [stand, setStand] = useState(0);
   const [clipboard, setClipboard] = useState<{ mode: 'copy' | 'cut'; node: NodeItem } | null>(null);
   const [fileDialog, setFileDialog] = useState<{ parentId: string | null; parentName: string } | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -424,31 +426,38 @@ export function FilesPage() {
 
   const treeBlock = (
     <>
-      <div className="mb-1.5 flex gap-1.5">
-        <button className="btn btn-primary flex-1 !py-1.5 text-xs" onClick={() => setNewFolderOpen(true)}>
-          <FolderPlus className="h-3.5 w-3.5" /> Ordner
+      {/*
+       * Vier Aktionen in einer Reihe, jede mit eigener Beschriftung.
+       *
+       * Vorher standen zwei Knopfpaare untereinander, beide mit „Ordner" und
+       * „Datei(en)" beschriftet — einmal zum Anlegen, einmal zum Hochladen. Man
+       * konnte sie nicht auseinanderhalten. Jetzt steht in der Beschriftung, was
+       * passiert; das Plus- bzw. Pfeil-Symbol macht es zusätzlich klar.
+       */}
+      <div className="mb-2 grid grid-cols-2 gap-1.5">
+        <button className="btn btn-primary !py-1.5 text-xs" onClick={() => setNewFolderOpen(true)} title="Neuer Ordner">
+          <FolderPlus className="h-3.5 w-3.5" /> Neuer Ordner
         </button>
         <button
-          className="btn btn-ghost flex-1 !py-1.5 text-xs"
+          className="btn btn-ghost !py-1.5 text-xs"
           onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
+          title="Neue Datei (Word, Excel, PowerPoint, Text)"
         >
-          <FilePlus className="h-3.5 w-3.5" /> Datei
+          <FilePlus className="h-3.5 w-3.5" /> Neue Datei
         </button>
-      </div>
-      <div className="mb-2 flex gap-1.5">
         <button
-          className="btn btn-ghost flex-1 !py-1.5 text-xs"
+          className="btn btn-ghost !py-1.5 text-xs"
           onClick={() => fileInput.current?.click()}
-          title="Einzelne Dateien hochladen"
+          title="Dateien vom Rechner hochladen"
         >
-          <Upload className="h-3.5 w-3.5" /> Dateien
+          <Upload className="h-3.5 w-3.5" /> Hochladen
         </button>
         <button
-          className="btn btn-ghost flex-1 !py-1.5 text-xs"
+          className="btn btn-ghost !py-1.5 text-xs"
           onClick={() => setOrdnerUpload(true)}
           title="Ganzen Ordner hochladen — vom Rechner oder aus Google Drive"
         >
-          <FolderUp className="h-3.5 w-3.5" /> Ordner
+          <FolderUp className="h-3.5 w-3.5" /> Ordner laden
         </button>
       </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-auto">
@@ -524,33 +533,13 @@ export function FilesPage() {
             }
           }}
         >
-          {/* Kopfzeile der Dokumentansicht */}
-          <div className="flex items-center gap-1.5 border-b border-[var(--line)] px-3 py-1.5">
-            <button
-              className="btn btn-ghost !px-1.5 !py-1 md:hidden"
-              onClick={() => setDrawerOpen(true)}
-              title="Baum öffnen"
-            >
-              <PanelLeftOpen className="h-3.5 w-3.5" />
-            </button>
-            <button
-              className="btn btn-ghost hidden !px-1.5 !py-1 md:inline-flex"
-              onClick={() => setSidebarOpen((v) => !v)}
-              title={sidebarOpen ? 'Baum einklappen' : 'Baum ausklappen'}
-            >
-              {sidebarOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
-            </button>
-            <span className="truncate text-[11px] text-muted">{currentTitle}</span>
-            <div className="ml-auto flex items-center gap-1.5">
-              <AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />
-              <button className="btn btn-ghost !py-1 text-xs" onClick={() => fileInput.current?.click()}>
-                <Upload className="h-3.5 w-3.5" /> Dateien
-              </button>
-              <button className="btn btn-primary !py-1 text-xs" onClick={() => setOrdnerUpload(true)}>
-                <FolderUp className="h-3.5 w-3.5" /> Ordner
-              </button>
-            </div>
-          </div>
+          {/*
+           * In der Ordneransicht gibt es KEINE eigene Werkzeugleiste: Titel,
+           * Zähler, Baum-Schalter, Assistent und — bei geöffneter Datei — die
+           * Dokument-Kopfzeile sind jeweils die einzige Leiste. Vorher lagen hier
+           * zwei übereinander („Alle Dateien · Assistent" und „Alle Dateien ·
+           * 2 Ordner, 0 Dateien"), dazu kamen die Anlege-Knöpfe doppelt vor.
+           */}
 
           {error && (
             <p className="mx-3 mt-2 rounded-xl bg-[var(--danger)]/10 px-3 py-2 text-xs font-medium text-[var(--danger)]">
@@ -577,7 +566,15 @@ export function FilesPage() {
           <div className="flex min-h-0 flex-1">
             <div className="min-h-0 min-w-0 flex-1">
             {openFileId ? (
-              <EditorPane nodeId={openFileId} />
+              <EditorPane
+                nodeId={openFileId}
+                stand={stand}
+                onClose={() => {
+                  setOpenFileId(null);
+                  navigate('#/files');
+                }}
+                zusatz={<AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />}
+              />
             ) : (
               <>
                 {/*
@@ -590,29 +587,34 @@ export function FilesPage() {
                  * Name, Größe und Datum; Doppelklick bzw. Tipp öffnet.
                  */}
                 <div className="flex h-full min-h-0 flex-col">
-                  <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--line)] px-3 py-2">
-                    <div className="mr-auto flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
-                      <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                      <span className="truncate">{selectedFolder ? currentTitle : 'Alle Dateien'}</span>
-                      <span className="shrink-0 tabular-nums">
-                        · {inhalt.ordner.length} Ordner, {inhalt.dateien.length} Dateien
-                      </span>
-                    </div>
-                    <button className="btn btn-ghost !py-1 text-xs" onClick={() => setNewFolderOpen(true)}>
-                      <FolderPlus className="h-3.5 w-3.5" /> Ordner
+                  {/*
+                   * Brotkrumen und Zähler — das ist die einzige Leiste über der
+                   * Dokumentfläche. Baum-Schalter und Assistent sitzen mit drin,
+                   * damit nicht wieder eine zweite Leiste entsteht.
+                   */}
+                  <div className="flex min-w-0 items-center gap-1.5 border-b border-[var(--line)] px-3 py-1.5 text-[11px] text-muted">
+                    <button
+                      className="btn btn-ghost !px-1.5 !py-1 md:hidden"
+                      onClick={() => setDrawerOpen(true)}
+                      title="Baum öffnen"
+                    >
+                      <PanelLeftOpen className="h-3.5 w-3.5" />
                     </button>
                     <button
-                      className="btn btn-ghost !py-1 text-xs"
-                      onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
+                      className="btn btn-ghost hidden !px-1.5 !py-1 md:inline-flex"
+                      onClick={() => setSidebarOpen((v) => !v)}
+                      title={sidebarOpen ? 'Baum einklappen' : 'Baum ausklappen'}
                     >
-                      <FilePlus className="h-3.5 w-3.5" /> Datei
+                      {sidebarOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
                     </button>
-                    <button className="btn btn-ghost !py-1 text-xs" onClick={() => fileInput.current?.click()}>
-                      <Upload className="h-3.5 w-3.5" /> Dateien
-                    </button>
-                    <button className="btn btn-primary !py-1 text-xs" onClick={() => setOrdnerUpload(true)}>
-                      <FolderUp className="h-3.5 w-3.5" /> Ordner
-                    </button>
+                    <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    <span className="truncate">{selectedFolder ? currentTitle : 'Alle Dateien'}</span>
+                    <span className="shrink-0 tabular-nums">
+                      · {inhalt.ordner.length} Ordner, {inhalt.dateien.length} Dateien
+                    </span>
+                    <div className="ml-auto shrink-0">
+                      <AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />
+                    </div>
                   </div>
 
                   <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
@@ -675,6 +677,11 @@ export function FilesPage() {
               offen={chatOffen}
               onSchliessen={() => setChatOffen(false)}
               onDateiAendert={() => void load()}
+              offeneDatei={openFile ? { id: openFile.id, name: openFile.name } : null}
+              onOffeneDateiGeaendert={() => {
+                setStand((s) => s + 1);
+                void load();
+              }}
             />
           </div>
         </main>

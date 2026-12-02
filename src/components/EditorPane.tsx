@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Download, Loader2, Save, ShieldAlert } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, Download, Loader2, Save, ShieldAlert, X } from 'lucide-react';
 import { api, getToken } from '../lib/api';
 import type { NodeItem } from '../lib/types';
+import { PdfViewer } from './PdfViewer';
 
 type OfficeConfig = { documentServerUrl: string; config: Record<string, unknown> };
 
@@ -23,12 +24,30 @@ const TEXT_EXT = [
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico', 'avif', 'tif', 'tiff'];
 const AUDIO_EXT = ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'flac', 'aac'];
 const VIDEO_EXT = ['mp4', 'webm', 'mov', 'm4v', 'mkv'];
+/**
+ * Dateitypen, die der ONLYOFFICE-Dokumentenserver öffnen kann.
+ *
+ * Vorher galt „alles, was nicht Text/Bild/Ton/Video/PDF ist" als Office-Datei.
+ * Damit landete auch `.drawio`, `.pem` oder `.exe` im Dokumenteneditor, der die
+ * Datei nicht kennt: Der Rahmen blieb schwarz, und in der Browser-Konsole
+ * standen Fremdmeldungen aus dem eingebetteten Editor. Jetzt gilt eine feste
+ * Liste — was nicht darauf steht, bekommt den Hinweis „keine Vorschau".
+ */
+const OFFICE_EXT = [
+  'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'odt', 'ods', 'odp', 'rtf', 'csv',
+];
 
 /**
  * Dokumentansicht für die rechte Spalte: PDF, Office, Text, Bild, Ton und Video.
  * Der Baum bleibt links stehen, deshalb gibt es hier keinen Zurück-Knopf.
  */
-export function EditorPane({ nodeId }: { nodeId: string }) {
+export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
+  nodeId: string;
+  stand?: number;
+  onClose?: () => void;
+  /** Zusätzliche Knöpfe rechts in der Kopfzeile (z. B. den Assistenten). */
+  zusatz?: ReactNode;
+}) {
   const [node, setNode] = useState<NodeItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(true);
@@ -52,7 +71,7 @@ export function EditorPane({ nodeId }: { nodeId: string }) {
   const isAudio = AUDIO_EXT.includes(ext);
   const isVideo = VIDEO_EXT.includes(ext);
   const isPdf = ext === 'pdf';
-  const isOffice = Boolean(node) && !isText && !isImage && !isAudio && !isVideo && !isPdf;
+  const isOffice = Boolean(node) && OFFICE_EXT.includes(ext);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,7 +90,9 @@ export function EditorPane({ nodeId }: { nodeId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [nodeId]);
+    // `stand` ändert sich, wenn der Assistent dieselbe Datei angefasst hat —
+    // dann wird neu geladen, obwohl die ID gleich bleibt.
+  }, [nodeId, stand]);
 
   // Textdateien direkt im Browser
   useEffect(() => {
@@ -99,7 +120,7 @@ export function EditorPane({ nodeId }: { nodeId: string }) {
     void api<{ url: string }>(`/nodes/${node.id}/preview-token`, { method: 'POST', body: {} })
       .then((d) => setPreviewUrl(d.url))
       .catch(() => setPreviewUrl(null));
-  }, [node, isImage, isPdf, isAudio, isVideo]);
+  }, [node, isImage, isPdf, isAudio, isVideo, stand]);
 
   // Office-Dokumente in ONLYOFFICE
   useEffect(() => {
@@ -285,17 +306,22 @@ export function EditorPane({ nodeId }: { nodeId: string }) {
 
   return (
     <div className="flex h-full min-w-0 flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-4 py-2.5">
-        <div className="min-w-0">
+      {/*
+       * Eine einzige Kopfzeile über dem Dokument: Name, Zustand, Herunterladen,
+       * Schließen. Vorher stand der Dateiname zusätzlich in der Leiste darüber
+       * — zusammen mit „Dateien"/„Ordner"-Knöpfen sah das nach zwei Leisten aus.
+       */}
+      <header className="flex items-center gap-2 border-b border-[var(--line)] px-3 py-1.5">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-[12.5px] font-semibold" title={node.name}>
             {node.name}
           </p>
-          <p className="text-[11px] text-muted">
+          <p className="truncate text-[10.5px] text-muted">
             {canEdit ? 'bearbeitbar' : 'nur ansehen'} · Version {node.version}
             {node.permission !== 'owner' ? ' · geteilt' : ''}
           </p>
         </div>
-        <div className="ml-auto flex items-center gap-2 text-[11px] text-muted">
+        <div className="flex shrink-0 items-center gap-1.5 text-[10.5px] text-muted">
           {isText ? (
             <>
               {speichert ? (
@@ -303,11 +329,11 @@ export function EditorPane({ nodeId }: { nodeId: string }) {
                   <Loader2 className="h-3 w-3 animate-spin" /> speichert …
                 </span>
               ) : saved ? (
-                <span className="flex items-center gap-1 text-[var(--accent)]">
+                <span className="hidden items-center gap-1 text-[var(--accent)] sm:flex">
                   <Check className="h-3 w-3" /> gespeichert
                 </span>
               ) : (
-                <span>Änderungen offen</span>
+                <span className="hidden sm:inline">Änderungen offen</span>
               )}
               <button
                 className="btn btn-ghost !px-2 !py-1"
@@ -319,12 +345,22 @@ export function EditorPane({ nodeId }: { nodeId: string }) {
               </button>
             </>
           ) : isOffice ? (
-            <span>{saved ? 'alle Änderungen gesichert' : 'wird gespeichert …'}</span>
+            <span className="hidden sm:inline">{saved ? 'alle Änderungen gesichert' : 'wird gespeichert …'}</span>
           ) : (
-            <span>{isPdf ? 'PDF-Ansicht' : isImage ? 'Bild' : isAudio ? 'Audio' : isVideo ? 'Video' : 'Vorschau'}</span>
+            <span className="hidden sm:inline">
+              {isPdf ? 'PDF-Ansicht' : isImage ? 'Bild' : isAudio ? 'Audio' : isVideo ? 'Video' : 'Vorschau'}
+            </span>
           )}
+          {zusatz}
           <button className="btn btn-ghost !px-2 !py-1" onClick={() => void download()} title="Herunterladen">
             <Download className="h-3.5 w-3.5" />
+          </button>
+          <button
+            className="btn btn-ghost !px-2 !py-1"
+            onClick={onClose}
+            title="Dokument schließen"
+          >
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </header>
@@ -361,7 +397,7 @@ export function EditorPane({ nodeId }: { nodeId: string }) {
         </div>
       ) : isPdf ? (
         previewUrl ? (
-          <iframe src={previewUrl} title={node.name} className="min-h-0 flex-1 border-0 bg-[var(--bg-soft)]" />
+          <PdfViewer url={previewUrl} name={node.name} />
         ) : (
           <div className="flex flex-1 items-center justify-center">
             <Loader2 className="h-5 w-5 animate-spin text-muted" />

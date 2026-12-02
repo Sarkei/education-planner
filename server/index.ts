@@ -74,6 +74,20 @@ app.use('/api', (_req, res) => {
 });
 
 if (fs.existsSync(dist)) {
+  /*
+   * Die Zusatzdaten von pdf.js (Schriften, CMap-Tabellen, WebAssembly) brauchen
+   * den richtigen Inhaltstyp, sonst verweigert der Browser das Laden: WebAssembly
+   * wird nur mit `application/wasm` ausgeführt, Schriftdateien nur mit einem
+   * Schriftttyp. `express.static` kennt `.wasm` und `.bcmap` nicht und liefert
+   * `application/octet-stream` — dann bleibt das PDF leer.
+   */
+  express.static.mime.define({
+    'application/wasm': ['wasm'],
+    'application/octet-stream': ['bcmap'],
+    'font/opentype': ['otf'],
+    'application/vnd.ms-opentype': ['pfb'],
+  });
+
   app.use(express.static(dist, { index: false, maxAge: '1h' }));
 
   /*

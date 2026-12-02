@@ -57,7 +57,20 @@ export function resolveProvider(): Provider | null {
 export type WerkzeugAufruf = { id: string; name: string; argumente: Record<string, unknown> };
 export type WerkzeugErgebnis = { id: string; name: string; inhalt: string; ok: boolean };
 
-type Kontext = { userId: number };
+type Kontext = {
+  userId: number;
+  /**
+   * Die Datei, die rechts offen ist.
+   *
+   * Ohne sie arbeiteten die Werkzeuge nur über Namen: „schreib in die offene
+   * Datei" landete im Wurzelverzeichnis, weil `datei_anlegen` ohne Elternordner
+   * dort anlegt — und eine gleichnamige Datei wurde nicht gefunden. Mit der ID
+   * treffen Schreibwerkzeuge immer genau die Datei, die der Nutzer vor sich hat.
+   */
+  offeneDateiId?: string | null;
+  /** Wurde in genau diese Datei geschrieben? Für das Neuladen der Ansicht. */
+  offeneDateiGeaendert?: boolean;
+};
 
 /** Alle Knoten eines Nutzers (eigene + geteilte mit Schreibrecht). */
 async function ladeBaum(userId: number): Promise<Array<Record<string, unknown>>> {
@@ -171,7 +184,14 @@ async function toolLesen(args: Record<string, unknown>, ctx: Kontext): Promise<s
   if (!name) return 'Kein Dateiname angegeben.';
   const knoten = await ladeBaum(ctx.userId);
   const treffer = knoten.filter((n) => String(n.name).toLowerCase() === name.toLowerCase());
-  const datei = treffer.find((n) => n.kind === 'file');
+  /*
+   * Gibt es die offene Datei, wird sie gelesen — auch wenn gleichnamige Dateien
+   * woanders liegen. Vorher gewann die erste Fundstelle im Baum; bei einer
+   * offenen Datei in einem Unterordner las der Assistent dadurch eine andere
+   * Datei mit gleichem Namen und hielt seine eigene Schreibaktion für gescheitert.
+   */
+  const datei =
+    (ctx.offeneDateiId ? treffer.find((n) => n.id === ctx.offeneDateiId) : undefined) ?? treffer.find((n) => n.kind === 'file');
   if (!datei) return `Datei „${name}" nicht gefunden. Vorhanden: ${knoten.filter((n) => n.kind === 'file').map((n) => n.name).slice(0, 15).join(', ')}`;
 
   const ext = endung(String(datei.name));
@@ -322,6 +342,34 @@ async function toolDatei(args: Record<string, unknown>, ctx: Kontext): Promise<s
   if (!name) return 'Kein Dateiname angegeben.';
   if (!endung(name)) return 'Der Dateiname braucht eine Endung, z. B. .md oder .txt.';
   const elternName = args.eltern ? String(args.eltern).trim() : '';
+
+  /*
+   * Offene Datei zuerst: laut Prompt heißt „die Datei" genau die, die rechts
+   * angezeigt wird. Ohne diesen Zweig landete deren Inhalt als neue Datei im
+   * Wurzelverzeichnis, weil die Namenssuche im falschen Ordner lief.
+   */
+  if (!elternName && ctx.offeneDateiId) {
+    const offen = await pool.query<{ id: string; storage_path: string; version: number; name: string }>(
+      'SELECT id, storage_path, version, name FROM nodes WHERE id = $1 AND kind = $2 AND trashed_at IS NULL',
+      [ctx.offeneDateiId, 'file'],
+    );
+    const ziel = offen.rows[0];
+    if (ziel && (await darfSchreiben(ziel.id, ctx.userId))) {
+      await saveVersion(ziel.id, absolute(ziel.storage_path), ziel.version, ctx.userId, pool);
+      await writeAtomic(absolute(ziel.storage_path), Buffer.from(inhalt, 'utf8'));
+      await pool.query('UPDATE nodes SET version = version + 1, size = $2, updated_at = now() WHERE id = $1', [
+        ziel.id,
+        Buffer.byteLength(inhalt),
+      ]);
+      await pool.query(
+        `INSERT INTO node_texts (node_id, version, content) VALUES ($1, 0, $2)
+         ON CONFLICT (node_id) DO UPDATE SET content = EXCLUDED.content, updated_at = now()`,
+        [ziel.id, inhalt],
+      );
+      ctx.offeneDateiGeaendert = true;
+      return `„${ziel.name}" (die offene Datei) überschrieben — alte Fassung als Version gesichert.`;
+    }
+  }
 
   let parentId: string | null = null;
   let elternPfad = '';
@@ -580,7 +628,14 @@ async function toolErgaenzen(args: Record<string, unknown>, ctx: Kontext): Promi
   const position = String(args.position ?? 'ende');
   if (!name) return 'Kein Dateiname angegeben.';
   const knoten = await ladeBaum(ctx.userId);
-  const datei = knoten.find((n) => n.kind === 'file' && String(n.name).toLowerCase() === name.toLowerCase());
+  /*
+   * Gibt es eine offene Datei mit genau diesem Namen, ist sie gemeint — auch
+   * wenn eine gleichnamige Datei woanders liegt. Sonst gewinnt die erste
+   * Fundstelle, wie bisher.
+   */
+  const datei =
+    (ctx.offeneDateiId ? knoten.find((n) => n.id === ctx.offeneDateiId) : undefined) ??
+    knoten.find((n) => n.kind === 'file' && String(n.name).toLowerCase() === name.toLowerCase());
   if (!datei) return `„${name}" nicht gefunden.`;
   if (!(await darfSchreiben(String(datei.id), ctx.userId))) return `Kein Schreibrecht auf „${name}".`;
   const pfad = absolute(String(datei.storage_path ?? ''));
@@ -598,7 +653,8 @@ async function toolErgaenzen(args: Record<string, unknown>, ctx: Kontext): Promi
        ON CONFLICT (node_id) DO UPDATE SET content = EXCLUDED.content, updated_at = now()`,
       [datei.id, neu],
     );
-    return `„${name}" ergänzt (${position}).`;
+    if (String(datei.id) === ctx.offeneDateiId) ctx.offeneDateiGeaendert = true;
+    return `„${String(datei.name)}" ergänzt (${position}).`;
   } catch (e) {
     return `Fehler: ${e instanceof Error ? e.message : 'unbekannt'}`;
   }
@@ -1423,13 +1479,19 @@ export async function agentLauf(
   userId: number,
   verlauf: Nachricht[] = [],
   maxRunden = 12,
-): Promise<{ schritte: AgentSchritt[]; verlauf: Nachricht[]; fehler?: string }> {
+  /** Zusatz zum Systemprompt, z. B. welche Datei gerade offen ist. */
+  zusatzKontext = '',
+  /** Offene Datei (ID) — geht an die Werkzeuge, damit Schreiben dort landet. */
+  offeneDateiId: string | null = null,
+): Promise<{ schritte: AgentSchritt[]; verlauf: Nachricht[]; fehler?: string; offeneDateiGeaendert?: boolean }> {
   const cfg = resolveProvider();
   if (!cfg) return { schritte: [], verlauf, fehler: 'Kein KI-Provider eingerichtet (DEEPSEEK_API_KEY fehlt).' };
 
   const schritte: AgentSchritt[] = [];
+  /** Merkt, ob ein Werkzeug genau die offene Datei verändert hat. */
+  const werkzeugKontext: Kontext = { userId, offeneDateiId };
   const nachrichten: Nachricht[] = [
-    { role: 'system', content: SYSTEMPROMPT },
+    { role: 'system', content: SYSTEMPROMPT + zusatzKontext },
     ...verlauf.slice(-20),
     { role: 'user', content: frage },
   ];
@@ -1459,11 +1521,11 @@ export async function agentLauf(
           schritte.push({ art: 'text', text });
         }
       }
-      return { schritte, verlauf: nachrichten };
+      return { schritte, verlauf: nachrichten, offeneDateiGeaendert: werkzeugKontext.offeneDateiGeaendert };
     }
 
     for (const aufruf of aufrufe) {
-      const ergebnis = await fuehreWerkzeugAus(aufruf, { userId });
+      const ergebnis = await fuehreWerkzeugAus(aufruf, werkzeugKontext);
       schritte.push({
         art: 'werkzeug',
         name: aufruf.name,
@@ -1480,7 +1542,8 @@ export async function agentLauf(
   }
 
   schritte.push({ art: 'text', text: 'Ich habe die maximale Zahl an Arbeitsschritten erreicht. Sag mir, wie ich weitermachen soll.' });
-  return { schritte, verlauf: nachrichten };
+  // `offeneDateiGeaendert` am Ende mitgeben, damit die Oberfläche neu laden kann.
+  return { schritte, verlauf: nachrichten, offeneDateiGeaendert: werkzeugKontext.offeneDateiGeaendert };
 }
 
 type ModellAntwort = {

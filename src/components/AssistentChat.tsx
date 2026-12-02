@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, ChevronRight, Loader2, Send, Sparkles, Trash2, Wrench, X } from 'lucide-react';
+import { Bot, ChevronRight, FileText, Loader2, Send, Sparkles, Trash2, Wrench, X } from 'lucide-react';
 import { api } from '../lib/api';
 
 type Schritt =
@@ -16,10 +16,17 @@ const VORSCHLAEGE = [
 ];
 
 /** Ausklappbarer KI-Chat. Arbeitet mit Werkzeugen auf allen Dateien. */
-export function AssistentChat({ offen, onSchliessen, onDateiAendert }: {
+export function AssistentChat({ offen, onSchliessen, onDateiAendert, offeneDatei, onOffeneDateiGeaendert }: {
   offen: boolean;
   onSchliessen: () => void;
   onDateiAendert?: () => void;
+  /**
+   * Die Datei, die rechts offen ist. Geht bei jeder Frage mit, damit der
+   * Assistent „das Dokument" zuordnen kann und weiß, wo er gerade mitarbeitet.
+   */
+  offeneDatei?: { id: string; name: string } | null;
+  /** Der Assistent hat genau die offene Datei verändert — Ansicht neu laden. */
+  onOffeneDateiGeaendert?: () => void;
 }) {
   const [nachrichten, setNachrichten] = useState<Nachricht[]>([]);
   const [eingabe, setEingabe] = useState('');
@@ -55,9 +62,10 @@ export function AssistentChat({ offen, onSchliessen, onDateiAendert }: {
       setNachrichten((prev) => [...prev, { rolle: 'nutzer', text: frage }]);
       setLaeuft(true);
       try {
-        const antwort = await api<{ schritte: Schritt[]; fehler: string | null }>('/assistent/frage', {
-          body: { frage },
-        });
+        const antwort = await api<{ schritte: Schritt[]; fehler: string | null; dateiGeaendert?: boolean }>(
+          '/assistent/frage',
+          { body: { frage, dateiId: offeneDatei?.id ?? null } },
+        );
         const erklaerung = antwort.schritte
           .filter((s): s is Extract<Schritt, { art: 'text' }> => s.art === 'text')
           .map((s) => s.text)
@@ -70,13 +78,15 @@ export function AssistentChat({ offen, onSchliessen, onDateiAendert }: {
         if (antwort.fehler) setFehler(antwort.fehler);
         // Dateien haben sich geändert -> Baum neu laden
         if (werkzeuge.some((w) => w.ok)) onDateiAendert?.();
+        // Genau die offene Datei wurde geändert -> Ansicht neu zeichnen
+        if (antwort.dateiGeaendert) onOffeneDateiGeaendert?.();
       } catch (e) {
         setFehler(e instanceof Error ? e.message : 'Der Assistent antwortet nicht.');
       } finally {
         setLaeuft(false);
       }
     },
-    [laeuft, onDateiAendert],
+    [laeuft, onDateiAendert, onOffeneDateiGeaendert, offeneDatei?.id],
   );
 
   async function verlaufLeeren() {
@@ -115,6 +125,15 @@ export function AssistentChat({ offen, onSchliessen, onDateiAendert }: {
       </header>
 
       <div className="scroll-thin min-h-0 flex-1 space-y-3 overflow-auto p-3">
+        {/* Welche Datei der Assistent gerade sieht — sonst wirkt „das Dokument" unklar */}
+        {offeneDatei && (
+          <p className="flex items-start gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--card)] px-2.5 py-1.5 text-[10.5px] text-muted">
+            <FileText className="mt-px h-3 w-3 shrink-0 text-[var(--accent)]" />
+            <span className="min-w-0">
+              sieht mit: <span className="truncate font-medium text-[var(--fg)]">{offeneDatei.name}</span>
+            </span>
+          </p>
+        )}
         {nachrichten.length === 0 && (
           <div className="space-y-2">
             <p className="text-[12px] text-muted">
