@@ -76,7 +76,15 @@ export async function movePath(from: string, to: string): Promise<void> {
   await fs.promises.mkdir(path.dirname(to), { recursive: true });
   try {
     await fs.promises.rename(from, to);
-  } catch {
+    return;
+  } catch (e) {
+    /*
+     * Fehlt die Quelle ganz (Datei wurde außerhalb der App entfernt), ist das
+     * kein Grund abzubrechen: Der Datenbank-Eintrag soll trotzdem verschoben
+     * werden, sonst bleibt der Vorgang ohne Antwort stehen. Früher lief hier
+     * `cp` in einen unbehandelten ENOENT und der Request endete stumm.
+     */
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT' && !fs.existsSync(from)) return;
     // anderes Dateisystem: kopieren und löschen
     await fs.promises.cp(from, to, { recursive: true });
     await fs.promises.rm(from, { recursive: true, force: true });
