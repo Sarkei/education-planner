@@ -1,11 +1,10 @@
 /**
  * Web Push für alle Apps.
  *
- * **Warum nicht Pushover:** Pushover ist ein Umweg über einen Drittanbieter mit
- * eigenem Konto und eigenen Tokens pro App. Web Push ist der Standard des
- * Browsers: Service Worker meldet sich an, der Push-Dienst des Geräts
- * (bei Chrome/Android über FCM, bei Safari über APNs) stellt zu. Kostenlos,
- * kein Fremdkonto, dieselbe Technik in jeder App.
+ * Einziger Benachrichtigungsweg: der Standard des Browsers. Service Worker
+ * meldet sich an, der Push-Dienst des Geräts (bei Chrome/Android über FCM, bei
+ * Safari über APNs) stellt zu. Kostenlos, kein Fremdkonto, dieselbe Technik in
+ * jeder App.
  *
  * Voraussetzungen:
  *   - **HTTPS** (haben alle Apps über Cloudflare)
