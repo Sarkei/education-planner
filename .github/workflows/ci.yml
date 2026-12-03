@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{{{ github.ref }}}}
+  cancel-in-progress: true
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Abhaengigkeiten
+        run: npm ci --no-audit --no-fund
+
+      - name: Typen
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build
+
+      - name: Pruefskripte
+        run: npm run test --if-present
+
+  doku:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pflichtdateien
+        run: |
+          for f in README.md STAND.md CHANGELOG.md; do
+            test -f "$f" || {{ echo "$f fehlt"; exit 1; }}
+          done
