@@ -40,5 +40,5 @@ jobs:
       - name: Pflichtdateien
         run: |
           for f in README.md STAND.md CHANGELOG.md; do
-            test -f "$f" || {{ echo "$f fehlt"; exit 1; }}
+            test -f "$f" || { echo "$f fehlt"; exit 1; }
           done
