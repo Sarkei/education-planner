@@ -65,7 +65,7 @@ jobs:
           echo "datei=$ZIEL" >> "$GITHUB_OUTPUT"
           echo "APK: $ZIEL ($(stat -c%s "$ZIEL") Bytes)"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: apk
           path: twa/${{ steps.benennen.outputs.datei }}
