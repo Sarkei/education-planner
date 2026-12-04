@@ -435,25 +435,25 @@ export function FilesPage() {
        * passiert; das Plus- bzw. Pfeil-Symbol macht es zusätzlich klar.
        */}
       <div className="mb-2 grid grid-cols-2 gap-1.5">
-        <button className="btn btn-primary !py-1.5 text-xs" onClick={() => setNewFolderOpen(true)} title="Neuer Ordner">
+        <button className="btn btn-primary !py-2.5 text-xs min-h-[40px]" onClick={() => setNewFolderOpen(true)} title="Neuer Ordner">
           <FolderPlus className="h-3.5 w-3.5" /> Neuer Ordner
         </button>
         <button
-          className="btn btn-ghost !py-1.5 text-xs"
+          className="btn btn-ghost !py-2.5 text-xs min-h-[40px]"
           onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
           title="Neue Datei (Word, Excel, PowerPoint, Text)"
         >
           <FilePlus className="h-3.5 w-3.5" /> Neue Datei
         </button>
         <button
-          className="btn btn-ghost !py-1.5 text-xs"
+          className="btn btn-ghost !py-2.5 text-xs min-h-[40px]"
           onClick={() => fileInput.current?.click()}
           title="Dateien vom Rechner hochladen"
         >
           <Upload className="h-3.5 w-3.5" /> Hochladen
         </button>
         <button
-          className="btn btn-ghost !py-1.5 text-xs"
+          className="btn btn-ghost !py-2.5 text-xs min-h-[40px]"
           onClick={() => setOrdnerUpload(true)}
           title="Ganzen Ordner hochladen — vom Rechner oder aus Google Drive"
         >
@@ -594,7 +594,7 @@ export function FilesPage() {
                    */}
                   <div className="flex min-w-0 items-center gap-1.5 border-b border-[var(--line)] px-3 py-1.5 text-[11px] text-muted">
                     <button
-                      className="btn btn-ghost !px-1.5 !py-1 md:hidden"
+                      className="btn btn-ghost !px-2 min-h-[40px] md:hidden"
                       onClick={() => setDrawerOpen(true)}
                       title="Baum öffnen"
                     >
@@ -619,9 +619,27 @@ export function FilesPage() {
 
                   <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
                     {inhalt.ordner.length === 0 && inhalt.dateien.length === 0 ? (
-                      <p className="px-2 py-10 text-center text-[12px] text-muted">
-                        Dieser Ordner ist leer. Dateien kannst du auch einfach in dieses Fenster ziehen.
-                      </p>
+                      <div className="grid justify-items-center gap-3 px-2 py-10 text-center">
+                        <p className="text-[13px] text-muted">
+                          Dieser Ordner ist leer. Leg die erste Datei an — oder zieh eine ins Fenster.
+                        </p>
+                        {/* Der Weg zum Anlegen lag nur im Rechtsklick-Menü und im Seiten-Drawer.
+                            Auf dem Handy gibt es keinen Rechtsklick — hier steht er direkt. */}
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <button
+                            className="btn btn-primary text-xs min-h-[40px]"
+                            onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
+                          >
+                            <FilePlus className="h-3.5 w-3.5" /> Neue Datei
+                          </button>
+                          <button
+                            className="btn btn-ghost text-xs min-h-[40px]"
+                            onClick={() => fileInput.current?.click()}
+                          >
+                            <Upload className="h-3.5 w-3.5" /> Hochladen
+                          </button>
+                        </div>
+                      </div>
                     ) : (
                       <div className="space-y-4">
                         {inhalt.ordner.length > 0 && (
