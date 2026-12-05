@@ -649,7 +649,7 @@ export function FilesPage() {
                               {inhalt.ordner.map((o) => (
                                 <button
                                   key={o.id}
-                                  className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-2.5 py-1.5 text-[12px] transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                                  className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-[12px] transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
                                   onClick={() => openNode(o)}
                                 >
                                   <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
@@ -667,7 +667,7 @@ export function FilesPage() {
                               {inhalt.dateien.map((f) => (
                                 <li key={f.id}>
                                   <button
-                                    className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-[var(--accent-soft)]"
+                                    className="flex min-h-[40px] w-full items-center gap-2 px-3 text-left transition hover:bg-[var(--accent-soft)]"
                                     onClick={() => openNode(f)}
                                   >
                                     <FileText className="h-4 w-4 shrink-0 text-muted" />
