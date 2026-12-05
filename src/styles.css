@@ -95,7 +95,8 @@ body {
   justify-content: center;
   gap: 6px;
   border-radius: 11px;
-  padding: 8px 14px;
+  min-height: 42px;
+  padding: 0 15px;
   font-size: 13px;
   font-weight: 600;
   border: 1px solid transparent;
@@ -146,7 +147,9 @@ body {
   align-items: center;
   gap: 6px;
   border-radius: 9px;
-  padding: 6px 12px;
+  /* 6px-Padding ergab 30px Hoehe — zu klein fuer den Daumen. */
+  min-height: 40px;
+  padding: 0 13px;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
