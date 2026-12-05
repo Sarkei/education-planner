@@ -533,3 +533,37 @@
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/*
+ * Nur für Screenreader sichtbar.
+ *
+ * Tailwind 4 bringt `sr-only` nicht von selbst mit, und nicht jede App nutzt
+ * Tailwind — deshalb steht die Klasse hier im gemeinsamen Gerüst. Gedacht für
+ * Live-Regionen (`role="status"`), die den Stand ansagen, ohne das Bild zu
+ * verändern, und für Sprungmarken am Seitenanfang.
+ *
+ * Nicht `display: none` verwenden: so verschwindet der Text auch für
+ * Screenreader und die Ansage findet nie statt.
+ */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+.sr-only:focus-visible,
+.sr-only:focus {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+}
