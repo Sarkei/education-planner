@@ -13,6 +13,9 @@ Farben aus `src/design/farben.css`: Schieferblau `--accent` als Fläche hell
 nach dunkel, das Motiv in `--on-accent` (Tinte), die Zeilen in `--accent-ink`.
 
 Das Skript ist idempotent: zweimal laufen erzeugt dieselben Bytes.
+
+Nach einem neuen Symbol den Stempel in `index.html` hochziehen (`?v=…` an Favicon, Apple-Touch und Manifest), sonst liefert der
+Browser-Cache bis zu 30 Tage das alte Bild aus.
 """
 from __future__ import annotations
 
