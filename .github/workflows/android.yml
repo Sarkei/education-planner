@@ -85,9 +85,16 @@ jobs:
 
           pfad = "twa/app/build.gradle"
           text = open(pfad).read()
-          text = re.sub(r'versionCode \d+', f'versionCode {code}', text, count=1)
-          text = re.sub(r'versionName "[^"]*"', f'versionName "{version}"', text, count=1)
+          # Nur die Zuweisung ersetzen, nicht das Kommentar-Muster oben in der
+          # Datei (`versionName "<text>"`). Ohne `^\s*` traf `count=1` den
+          # Kommentar — der Versionsname blieb dann auf dem alten Stand.
+          text = re.sub(r'(?m)^(\s*)versionCode \d+', rf'\1versionCode {code}', text, count=1)
+          text = re.sub(r'(?m)^(\s*)versionName "[^"]*"', rf'\1versionName "{version}"', text, count=1)
           open(pfad, "w").write(text)
+          if f'versionName "{version}"' not in text:
+              raise SystemExit("versionName wurde nicht gesetzt")
+          print("in build.gradle:", [z.strip() for z in text.splitlines()
+                if z.strip().startswith(("versionCode", "versionName"))])
 
           manifest = "twa/twa-manifest.json"
           with open(manifest) as f:

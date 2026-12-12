@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [1.0.5] — 13.12.2026
+
+### Behoben
+- Der APK-Bau signiert jetzt mit dem gemeinsamen Release-Schlüssel (Secret fehlte im Repo);
+  dadurch sind Updates über die alte Installation möglich.
+- Die Version im APK stand auf 1.0.0, weil die CI den Versionsnamen im Kommentar der
+  Gradle-Datei ersetzte statt in der Zuweisung. Behoben und mit Prüfung abgesichert.
+
 ## [1.0.4] — 13.12.2026
 
 ### Behoben
