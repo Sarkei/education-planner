@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Farben des Update-Fensters, dunkel. -->
+<resources>
+    <color name="update_flaeche">#151829</color>
+    <color name="update_flaeche_unten">#151829</color>
+    <color name="update_linie">#262a3d</color>
+    <color name="update_tinte">#eef0f7</color>
+    <color name="update_zweit">#c3c8dc</color>
+    <color name="update_leise">#9aa1bb</color>
+    <color name="update_akzent">#818cf8</color>
+    <color name="update_akzent_hell">#4f46e5</color>
+    <color name="update_auf_akzent">#12142a</color>
+    <color name="update_knopf_leise">#1c2035</color>
+    <color name="update_knopf_leise_text">#eef0f7</color>
+</resources>

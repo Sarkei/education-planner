@@ -2,7 +2,7 @@
   "packageId": "com.sarkei.education",
   "host": "education.nas-timgreen.com",
   "name": "Education",
-  "launcherName": "Bildung",
+  "launcherName": "Score",
   "display": "standalone",
   "themeColor": "#0e1116",
   "themeColorDark": "#0e1116",
@@ -13,8 +13,8 @@
   "iconUrl": "https://education.nas-timgreen.com/icon-512.png",
   "maskableIconUrl": "https://education.nas-timgreen.com/icon-maskable-512.png",
   "webManifestUrl": "https://education.nas-timgreen.com/manifest.webmanifest",
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionName": "2.1.0",
+  "appVersionCode": 20100,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "fallbackType": "customtabs",
@@ -24,8 +24,8 @@
   "minSdkVersion": 24,
   "orientation": "portrait-primary",
   "fingerprints": [
-    "E9:48:AD:2C:CB:4F:29:02:57:8D:45:B5:A6:E6:6E:44:FF:DF:35:EA:D2:F5:70:6E:C2:35:C3:63:C3:AD:C7:2E",
-    "84:DE:53:03:30:28:D8:B4:D4:2C:85:6F:A9:AE:F6:ED:ED:61:FB:24:5C:18:AA:2A:59:C4:78:A7:1C:2B:BE:24"
+    "84:DE:53:03:30:28:D8:B4:D4:2C:85:6F:A9:AE:F6:ED:ED:61:FB:24:5C:18:AA:2A:59:C4:78:A7:1C:2B:BE:24",
+    "E9:48:AD:2C:CB:4F:29:02:57:8D:45:B5:A6:E6:6E:44:FF:DF:35:EA:D2:F5:70:6E:C2:35:C3:63:C3:AD:C7:2E"
   ],
   "splashScreenFadeOutDuration": 300
 }

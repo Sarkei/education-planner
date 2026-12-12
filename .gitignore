@@ -14,3 +14,11 @@ desktop.ini
 
 # VAPID-Schlüssel (Push) — gehören nicht ins Repo, liegen im Container unter /app/push-keys.env
 push-keys.env
+
+# Android-Projekt twa/: Quellen und Gradle-Wrapper gehoeren ins Repo,
+# Bauergebnisse nicht.
+twa/build/
+twa/app/build/
+twa/.gradle/
+twa/local.properties
+twa/*.apk

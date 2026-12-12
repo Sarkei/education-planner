@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [1.0.4] — 13.12.2026
+
+### Behoben
+- APK-Bau in der CI auf Gradle umgestellt (wie ScoreTab): das Android-Projekt in `twa/` ist
+  eingecheckt, die CI baut nur noch und signiert mit dem gemeinsamen Release-Schlüssel.
+  `bubblewrap` fragte im Lauf interaktiv nach dem Projekt und brach ab — deshalb blieben die
+  Releases seit 1.0.3 stehen und die Download-Seite lieferte die alte Fassung.
+- Die App prüft jetzt selbst auf GitHub nach einer neueren Fassung (`education://update`)
+  und meldet sie.
+
 ## [1.0.3] — 12.12.2026
 
 ### Geändert

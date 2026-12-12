@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texte des Update-Fensters und der Update-Meldung. -->
+<resources>
+    <string name="update_kicker">Education · Update</string>
+    <string name="update_titel">Aktualisieren</string>
+    <string name="update_pruefen">Es wird nachgesehen, welche Fassung bereitliegt …</string>
+    <string name="update_status_neu">Installiert ist %1$s, bereitliegt %2$s.</string>
+    <string name="update_status_laedt">%1$s von %2$s geladen</string>
+    <string name="update_status_laedt_offen">%1$s geladen</string>
+    <string name="update_status_fertig">Geladen. Der Installer uebernimmt jetzt.</string>
+    <string name="update_status_aktuell">%1$s ist die neueste Fassung — hier gibt es nichts zu tun.</string>
+    <string name="update_status_kein_netz">GitHub war nicht erreichbar. Pruef die Verbindung und tipp erneut.</string>
+    <string name="update_status_fehler">Laden fehlgeschlagen. Die Datei kam nicht heil an.</string>
+    <string name="update_status_erlaubnis">Android braucht einmal die Erlaubnis „Unbekannte Apps installieren“ fuer Education.</string>
+
+    <string name="update_spaeter">Spaeter</string>
+    <string name="update_laden">Laden</string>
+    <string name="update_erneut">Erneut</string>
+    <string name="update_erlauben">Erlauben</string>
+    <string name="update_schliessen">Schliessen</string>
+    <string name="update_im_browser">Im Browser</string>
+
+    <string name="update_kanal">Updates</string>
+    <string name="update_kanal_beschreibung">Meldet, wenn eine neue Fassung der App bereitliegt</string>
+    <string name="update_benachrichtigung_titel">Education %1$s ist da</string>
+    <string name="update_benachrichtigung_text">Tippen zum Aktualisieren — deine Daten bleiben.</string>
+</resources>
