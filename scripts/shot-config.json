@@ -1,0 +1,11 @@
+{
+  "basis": "https://education-planner.nas-timgreen.com",
+  "aus": "docs/bilder",
+  "themeSchluessel": "eduplanner.theme",
+  "login": { "pfad": "/api/auth/demo", "methode": "GET", "tokenFeld": "token", "tokenSchluessel": "eduplanner.token" },
+  "faelle": [
+    { "name": "dateien-desktop-hell", "pfad": "/#/files", "mobil": false, "schema": "light" },
+    { "name": "dateien-mobil-dunkel", "pfad": "/#/files", "mobil": true, "schema": "dark" },
+    { "name": "suche-desktop-dunkel", "pfad": "/#/search", "mobil": false, "schema": "dark" }
+  ]
+}

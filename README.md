@@ -1,7 +1,20 @@
-# education-planner
+# Education Planner
 
-Dateiverwaltung für die Berufsschule im Stil von OneNote: links ein Ordnerbaum, rechts das Dokument
-im Office-Editor. Alles liegt als echte Datei auf dem NAS, Änderungen werden automatisch gespeichert.
+**Unterlagen für die Berufsschule, sortiert wie ein Notizbuch.** Links der Ordnerbaum, rechts das
+Dokument im Office-Editor — alles liegt als echte Datei auf dem NAS, Änderungen werden automatisch
+gespeichert. Kein Cloud-Abo, keine Datei, die nur in einer App existiert.
+
+![Dateien am Desktop](docs/bilder/dateien-desktop-hell.png)
+
+## Was es löst
+
+Berufsschule heißt: Arbeitsblätter, Präsentationen, Skripte, Hausaufgaben — verteilt auf Downloads,
+Mails und USB-Sticks. Dieses Werkzeug gibt ihnen einen Ort mit Baum, Suche und Papierkorb, öffnet
+Word-, Excel- und PowerPoint-Dateien direkt im Browser und hält Versionen fest.
+
+| Am Handy | Suche (dunkel) |
+| --- | --- |
+| ![Dateien am Handy](docs/bilder/dateien-mobil-dunkel.png) | ![Suche](docs/bilder/suche-desktop-dunkel.png) |
 
 ## Funktionen
 
@@ -60,6 +73,22 @@ im Compose gemountet auf `/volume3/education_planner/files`.
 | `INTERNAL_BASE_URL` | Adresse, unter der der Dokumentenserver die Datei abholt |
 | `PUBLIC_BASE_URL` | Adresse, unter der der Dokumentenserver den Callback erreicht |
 | `ALLOW_DEV_RESET_LINK` | `1` gibt den Reset-Link direkt in der Antwort zurück (ohne SMTP) |
+
+## Deploy auf den eigenen Server
+
+Diese App läuft als Container, aber **Frontend und Server werden als Dateien eingebunden**:
+`/volume3/education_planner/app/dist`, `server.js` und `node_modules`. Ein Image-Build allein
+ändert nichts — genau das ist die Falle. `scripts/deploy.sh` baut deshalb und kopiert `dist/` und
+`server.js` an ihren Platz, mit Sicherung des Vorstands:
+
+```bash
+./scripts/deploy.sh
+```
+
+### Bilder neu erzeugen
+
+`scripts/shot-config.json` beschreibt Ansichten und Themes (Demo-Zugang `GET /api/auth/demo`);
+das Skript liegt im Agenten-Stack (`tools/shots.cjs`, Playwright-Container).
 
 ## Start
 
