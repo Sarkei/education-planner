@@ -6,6 +6,15 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [1.0.3] — 12.12.2026
+
+### Geändert
+- Neues App-Symbol: ein aufgeschlagenes Buch mit Zeilen, gezeichnet aus einer Quelle
+  (`scripts/icons-bauen.py`) für Favicon, PWA und Apple.
+- Echte `maskable`-Symbole statt der quadratischen `any`-Datei; Manifest-Farben sind
+  jetzt der App-Hintergrund (`#0e1116`).
+
+
 ### Geändert
 - Dokumentation auf den gemeinsamen Standard umgestellt (STAND.md, CHANGELOG.md,
   CONTRIBUTING.md).
