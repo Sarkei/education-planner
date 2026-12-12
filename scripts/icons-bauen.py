@@ -319,6 +319,26 @@ def android_bauen() -> None:
     print(ziel.relative_to(WURZEL))
 
 
+
+def twa_manifest_anpassen() -> None:
+    """Farben und Symbol-Verweise der Android-Vorlage nachziehen (`twa/twa-manifest.json`)."""
+    pfad = TWA / "twa-manifest.json"
+    if not pfad.exists():
+        return
+    daten = json.loads(pfad.read_text(encoding="utf-8"))
+    dunkel = _hex(HINTERGRUND)
+    daten["themeColor"] = dunkel
+    daten["themeColorDark"] = dunkel
+    daten["navigationColor"] = dunkel
+    daten["navigationColorDark"] = dunkel
+    daten["backgroundColor"] = dunkel
+    host = daten.get("host", "")
+    if host:
+        daten["iconUrl"] = f"https://{host}/icon-512.png"
+        daten["maskableIconUrl"] = f"https://{host}/icon-maskable-512.png"
+    pfad.write_text(json.dumps(daten, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("twa/twa-manifest.json")
+
 def main() -> None:
     web = {
         "icon-192.png": (icon(anteil=0.76), 192),
@@ -339,6 +359,7 @@ def main() -> None:
     speichern(icon(anteil=0.76), DESKTOP / "icon.png", 512)
 
     manifest_schreiben()
+    twa_manifest_anpassen()
     if MIT_ANDROID:
         android_bauen()
     print("Symbole gebaut")
