@@ -10,8 +10,11 @@
 
 set -euo pipefail
 
+# Zielpfad ist der **Host**-Pfad: den loest der Docker-Daemon auf, nicht diese Shell.
+# Im Agent-Container ist /volume3 nicht sichtbar — eine Pruefung mit `-d` schluege fehl
+# und ein Ausweichpfad wie /host/education_app schriebe still ins falsche Verzeichnis
+# (genau das ist am 12.12.2026 passiert).
 APP_DIR="${APP_DIR:-/volume3/education_planner/app}"
-[ -d "$APP_DIR" ] || APP_DIR="/host/education_app"
 BAU_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 cd "$BAU_DIR"
@@ -22,7 +25,13 @@ docker run --rm --user "$(id -u):$(id -g)" \
 
 docker run --rm -v "$APP_DIR:/ziel" -v "$BAU_DIR/dist:/dist:ro" -v "$BAU_DIR/server.js:/src/server.js:ro" alpine sh -c "
   tar czf /ziel/stand-$(date +%Y%m%d-%H%M).tgz dist server.js 2>/dev/null || true
-  rm -rf /ziel/dist && cp -r /dist /ziel/dist
+  # Kein 'rm -rf /ziel/dist': der laufende Container haelt dieses Verzeichnis als
+  # Bind-Mount. Wird es geloescht, bleibt im Container der alte (geloeschte) Inode
+  # haengen und er antwortet auf alles mit 404 — bis zum Neustart. Am 12.12.2026
+  # genau so passiert. Deshalb: Inhalt leeren, nicht Verzeichnis entfernen.
+  mkdir -p /ziel/dist
+  find /ziel/dist -mindepth 1 -delete
+  cp -a /dist/. /ziel/dist/
   cp /src/server.js /ziel/server.js
   chmod -R a+rX /ziel/dist /ziel/server.js
 "
