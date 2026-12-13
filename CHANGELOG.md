@@ -6,6 +6,17 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [2.1.1] — 13.12.2026
+
+### Hinzugefügt
+- Administratoren können für ein Konto ein neues Passwort setzen (Schlüssel-Symbol in der
+  Nutzerliste). Ohne Mailserver ist das der einzige Weg aus einem vergessenen Passwort; alle
+  Sitzungen des Kontos werden dabei ungültig.
+
+### Geändert
+- Der Kalender zeigt, warum der Stundenplan fehlt, wenn WebUntis die Anmeldung ablehnt, und
+  verlinkt auf die Einstellungen. Vorher blieb nur ein leerer Plan ohne Begründung.
+
 ## [2.1.0] — 13.12.2026
 
 ### Hinzugefügt

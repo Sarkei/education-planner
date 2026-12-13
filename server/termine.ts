@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { pool } from './db';
 import { fail, requireAuth, type AuthRequest } from './guards';
 import { sicher } from './async-router';
-import { hatZugang, stundenplanFuer } from './untis';
+import { stundenplanFuer, zugangStand } from './untis';
 
 export { berlinIso } from './zeit';
 
@@ -199,9 +199,11 @@ termineRouter.get('/', requireAuth, async (req: AuthRequest, res) => {
     return;
   }
   const token = await tokenFuer(req.userId!);
+  const stand = await zugangStand(req.userId!);
   res.json({
     eintraege: await alleEintraege(req.userId!, von, bis),
-    webuntis: await hatZugang(req.userId!),
+    webuntis: stand.verbunden,
+    webuntisFehler: stand.fehler,
     feed: token ? { token, url: feedUrl(token) } : null,
   });
 });

@@ -20,7 +20,12 @@ type Eintrag = {
   code?: string;
 };
 
-type Antwort = { eintraege: Eintrag[]; webuntis: boolean; feed: { token: string; url: string } | null };
+type Antwort = {
+  eintraege: Eintrag[];
+  webuntis: boolean;
+  webuntisFehler?: string | null;
+  feed: { token: string; url: string } | null;
+};
 
 const ARTEN: Array<{ wert: Eintrag['art']; name: string }> = [
   { wert: 'termin', name: 'Termin' },
@@ -275,6 +280,17 @@ export function KalenderPage() {
 
           {error && (
             <p className="mb-3 rounded-xl bg-[var(--danger)]/10 px-3 py-2 text-xs font-medium text-[var(--danger)]">{error}</p>
+          )}
+
+          {daten?.webuntisFehler && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-[var(--warn)]/15 px-3 py-2 text-xs">
+              <span className="min-w-0 flex-1">
+                WebUntis: {daten.webuntisFehler}
+              </span>
+              <button className="underline decoration-[var(--accent)]" onClick={() => navigate('#/einstellungen')}>
+                Zugang prüfen
+              </button>
+            </div>
           )}
 
           <div className="mb-2 flex flex-wrap items-center gap-1.5">

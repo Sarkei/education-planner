@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Trash2, UserPlus } from 'lucide-react';
+import { KeyRound, Loader2, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { PageHead, Shell } from '../components/Shell';
@@ -48,6 +48,23 @@ export function AdminPage() {
     }
   }
 
+  async function passwortSetzen(u: UserRow) {
+    const neu = prompt(`Neues Passwort für ${u.name} (mindestens 8 Zeichen):`);
+    if (neu === null) return;
+    if (neu.length < 8) {
+      setError('Das Passwort braucht mindestens 8 Zeichen.');
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    try {
+      await api(`/auth/users/${u.id}/password`, { body: { password: neu } });
+      setNotice(`Passwort für ${u.name} gesetzt — die Person muss sich neu anmelden.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Passwort konnte nicht gesetzt werden.');
+    }
+  }
+
   async function remove(id: number) {
     if (!confirm('Konto wirklich löschen? Die Dateien des Kontos werden mit entfernt.')) return;
     await api(`/auth/users/${id}`, { method: 'DELETE' });
@@ -80,6 +97,13 @@ export function AdminPage() {
                     <p className="truncate text-[11px] text-muted">{u.email}</p>
                   </div>
                   <span className="badge">{u.role === 'admin' ? 'Administrator' : 'Nutzer'}</span>
+                  <button
+                    className="btn btn-ghost !py-1 text-xs"
+                    onClick={() => void passwortSetzen(u)}
+                    title="Passwort setzen"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                  </button>
                   {u.id !== user?.id && (
                     <button className="btn btn-ghost !py-1 text-xs text-[var(--danger)]" onClick={() => void remove(u.id)}>
                       <Trash2 className="h-3.5 w-3.5" />

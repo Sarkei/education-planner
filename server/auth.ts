@@ -167,6 +167,33 @@ authRouter.post('/users', requireAuth, requireAdmin, async (req, res) => {
   res.status(201).json({ user: rows[0] });
 });
 
+/**
+ * Passwort eines Kontos setzen (nur Admin).
+ *
+ * Ohne SMTP kann niemand einen Link zuschalten; für Familie und Freunde ist
+ * das der einzige Weg aus einem vergessenen Passwort. Alle Sitzungen des
+ * Kontos werden dabei ungültig.
+ */
+authRouter.post('/users/:id/password', requireAuth, requireAdmin, async (req: AuthRequest, res) => {
+  const schema = z.object({ password: z.string().min(8, 'Mindestens 8 Zeichen.') });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    fail(res, 400, 'invalid-input', parsed.error.issues[0].message);
+    return;
+  }
+  const id = Number(req.params.id);
+  const hash = await bcrypt.hash(parsed.data.password, 10);
+  const { rowCount } = await pool.query(
+    'UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2',
+    [hash, id],
+  );
+  if (!rowCount) {
+    fail(res, 404, 'not-found', 'Konto nicht gefunden.');
+    return;
+  }
+  res.json({ ok: true });
+});
+
 authRouter.delete('/users/:id', requireAuth, requireAdmin, async (req: AuthRequest, res) => {
   const id = Number(req.params.id);
   if (id === req.userId) {

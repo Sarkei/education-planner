@@ -109,6 +109,16 @@ export async function hatZugang(userId: number): Promise<boolean> {
   return Boolean(z && z.person_id);
 }
 
+/**
+ * Stand für den Kalender: verbunden? Und wenn der letzte Abruf scheiterte,
+ * warum — sonst sieht der Nutzer nur einen leeren Plan ohne Grund.
+ */
+export async function zugangStand(userId: number): Promise<{ verbunden: boolean; fehler: string | null }> {
+  const z = await zeile(userId);
+  if (!z || !z.person_id) return { verbunden: false, fehler: null };
+  return { verbunden: true, fehler: z.status === 'fehler' ? z.letzter_fehler : null };
+}
+
 async function statusSetzen(userId: number, status: string, fehler: string | null): Promise<void> {
   await pool.query(
     `UPDATE untis_zugaenge SET status = $2, letzter_fehler = $3, geprueft_at = now(), updated_at = now()
