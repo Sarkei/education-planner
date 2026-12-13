@@ -13,6 +13,7 @@ export type NodeItem = {
   permission: 'owner' | 'edit' | 'view';
   updatedAt: string;
   position: number;
+  special?: string | null;
 };
 
 export type Share = { id: number; user_id: number; name: string; email: string; permission: 'view' | 'edit' };

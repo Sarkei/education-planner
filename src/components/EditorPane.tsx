@@ -20,6 +20,8 @@ declare global {
 const TEXT_EXT = [
   'txt', 'md', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'css', 'js', 'ts', 'yml', 'yaml',
   'ini', 'cfg', 'conf', 'sh', 'bat', 'ps1', 'sql', 'log', 'tex', 'srt', 'vtt',
+  /* drawio ist XML — als Text bearbeitbar, ohne Zeichenfläche. */
+  'drawio', 'dio',
 ];
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico', 'avif', 'tif', 'tiff'];
 const AUDIO_EXT = ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'flac', 'aac'];
@@ -53,6 +55,13 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
   const [saved, setSaved] = useState(true);
   const [text, setText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /**
+   * Auf dem Handy wird gelesen, nicht bearbeitet: Office und PDF öffnen
+   * schreibgeschützt, damit unterwegs nichts versehentlich verrutscht.
+   */
+  const [mobil, setMobil] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
+  );
   const [speichert, setSpeichert] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const editorRef = useRef<{ destroyEditor: () => void } | null>(null);
@@ -79,6 +88,13 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
   const isAudio = AUDIO_EXT.includes(ext);
   const isVideo = VIDEO_EXT.includes(ext);
   const isPdf = ext === 'pdf';
+
+  useEffect(() => {
+    const abfrage = window.matchMedia('(max-width: 767px)');
+    const wechsel = () => setMobil(abfrage.matches);
+    abfrage.addEventListener('change', wechsel);
+    return () => abfrage.removeEventListener('change', wechsel);
+  }, []);
   const isOffice = Boolean(node) && OFFICE_EXT.includes(ext);
 
   useEffect(() => {
@@ -137,7 +153,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
 
     async function boot() {
       try {
-        const data = await api<OfficeConfig>(`/nodes/${node!.id}/config`, { method: 'POST', body: {} });
+        const data = await api<OfficeConfig>(`/nodes/${node!.id}/config`, { method: 'POST', body: { nurLesen: mobil } });
         if (disposed) return;
         if (!window.DocsAPI) {
           await new Promise<void>((resolve, reject) => {
@@ -149,7 +165,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
           });
         }
         if (disposed || !window.DocsAPI) return;
-        const config = {
+        const config: Record<string, unknown> = {
           ...data.config,
           events: {
             // data=true bedeutet: es gibt ungesicherte Änderungen.
@@ -205,7 +221,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
       if (halter) halter.innerHTML = '';
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node?.id, isOffice]);
+  }, [node?.id, isOffice, mobil]);
 
   // Auto-Speichern für Textdateien: kurz nach dem Tippen, spätestens nach 12 s
   useEffect(() => {
@@ -325,6 +341,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
   }
 
   const canEdit = node.permission !== 'view';
+  const darfBearbeiten = canEdit && !mobil;
 
   return (
     <div className="flex h-full min-w-0 flex-col">
@@ -339,7 +356,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
             {node.name}
           </p>
           <p className="truncate text-[10.5px] text-muted">
-            {canEdit ? 'bearbeitbar' : 'nur ansehen'} · Version {node.version}
+            {canEdit && (!mobil || isText) ? 'bearbeitbar' : 'nur ansehen'} · Version {node.version}
             {node.permission !== 'owner' ? ' · geteilt' : ''}
           </p>
         </div>
@@ -419,7 +436,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
         </div>
       ) : isPdf ? (
         previewUrl ? (
-          <PdfViewer url={previewUrl} name={node.name} nodeId={node.id} darfBearbeiten={canEdit} />
+          <PdfViewer url={previewUrl} name={node.name} nodeId={node.id} darfBearbeiten={darfBearbeiten} />
         ) : (
           <div className="flex flex-1 items-center justify-center">
             <Loader2 className="h-5 w-5 animate-spin text-muted" />

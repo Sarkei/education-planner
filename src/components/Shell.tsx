@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { Bell, Files, LogOut, Moon, Search, Sun, Trash2, Users } from 'lucide-react';
+import { Bell, CalendarDays, Files, GraduationCap, Inbox, LogOut, MessageCircle, Moon, Search, Sun, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { navigate } from '../App';
 
-type Tab = 'files' | 'search' | 'trash' | 'users';
+type Tab = 'files' | 'kalender' | 'noten' | 'chat' | 'ablage' | 'search' | 'trash' | 'users';
 
 /** Gemeinsamer Rahmen: Serifenkopf, Pill-Navigation, helles/dunkles Design. */
 export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
@@ -22,6 +22,10 @@ export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
 
   const tabs: Array<{ id: Tab; label: string; icon: ReactNode; hash: string; adminOnly?: boolean }> = [
     { id: 'files', label: 'Dateien', icon: <Files className="h-3.5 w-3.5" />, hash: '#/files' },
+    { id: 'kalender', label: 'Kalender', icon: <CalendarDays className="h-3.5 w-3.5" />, hash: '#/kalender' },
+    { id: 'noten', label: 'Noten', icon: <GraduationCap className="h-3.5 w-3.5" />, hash: '#/noten' },
+    { id: 'chat', label: 'Chat', icon: <MessageCircle className="h-3.5 w-3.5" />, hash: '#/chat' },
+    { id: 'ablage', label: 'Ablage', icon: <Inbox className="h-3.5 w-3.5" />, hash: '#/ablage' },
     { id: 'search', label: 'Suche', icon: <Search className="h-3.5 w-3.5" />, hash: '#/search' },
     { id: 'trash', label: 'Papierkorb', icon: <Trash2 className="h-3.5 w-3.5" />, hash: '#/trash' },
     { id: 'users', label: 'Nutzer', icon: <Users className="h-3.5 w-3.5" />, hash: '#/users', adminOnly: true },
@@ -50,7 +54,7 @@ export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
             </div>
             <div>
               <p className="serif text-[19px] leading-tight">Education Planner</p>
-              <p className="text-[11px] text-muted">Unterlagen für die Berufsschule</p>
+              <p className="text-[11px] text-muted">Unterlagen, Stundenplan und Noten</p>
             </div>
           </div>
 

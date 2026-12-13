@@ -26,6 +26,7 @@ type NodeDto = {
   permission: 'owner' | 'edit' | 'view';
   updatedAt: string;
   position: number;
+  special?: string | null;
 };
 
 function toDto(row: NodeRow & { permission?: string | null; shared?: boolean }, userId: number): NodeDto {
@@ -42,6 +43,7 @@ function toDto(row: NodeRow & { permission?: string | null; shared?: boolean }, 
     permission: row.owner_id === userId ? 'owner' : row.permission === 'edit' ? 'edit' : 'view',
     updatedAt: new Date(row.updated_at ?? Date.now()).toISOString(),
     position: row.position ?? 0,
+    special: row.special ?? null,
   };
 }
 
@@ -67,6 +69,47 @@ async function visibleNodes(userId: number): Promise<NodeDto[]> {
 
 nodesRouter.get('/tree', requireAuth, async (req: AuthRequest, res) => {
   res.json({ nodes: await visibleNodes(req.userId!) });
+});
+
+/**
+ * Feste Sammelablage je Nutzer — ein Ordner, der nie im Baum untergeht.
+ * Liegt er im Papierkorb, wird er wiederhergestellt statt doppelt angelegt.
+ */
+async function sammelablage(userId: number): Promise<NodeRow> {
+  const vorhanden = await pool.query<NodeRow>(
+    "SELECT * FROM nodes WHERE owner_id = $1 AND special = 'inbox'",
+    [userId],
+  );
+  if (vorhanden.rows[0]) {
+    if (vorhanden.rows[0].trashed_at) {
+      await pool.query('UPDATE nodes SET trashed_at = null, trashed_from = null WHERE id = $1', [
+        vorhanden.rows[0].id,
+      ]);
+      return { ...vorhanden.rows[0], trashed_at: null, trashed_from: null };
+    }
+    return vorhanden.rows[0];
+  }
+  const id = crypto.randomUUID();
+  const name = 'Sammelablage';
+  const storagePath = relativePath(null, `${name}-${id.slice(0, 8)}`);
+  await fs.promises.mkdir(absolute(storagePath), { recursive: true });
+  const { rows } = await pool.query<NodeRow>(
+    `INSERT INTO nodes (id, parent_id, name, kind, storage_path, owner_id, position, special)
+     VALUES ($1, null, $2, 'folder', $3, $4,
+             coalesce((select max(position)+1 from nodes where parent_id is null), 0), 'inbox')
+     RETURNING *`,
+    [id, name, storagePath, userId],
+  );
+  return rows[0];
+}
+
+nodesRouter.get('/ablage', requireAuth, async (req: AuthRequest, res) => {
+  const ordner = await sammelablage(req.userId!);
+  const { rows } = await pool.query<NodeRow>(
+    'SELECT * FROM nodes WHERE parent_id = $1 AND trashed_at is null ORDER BY kind DESC, name',
+    [ordner.id],
+  );
+  res.json({ ordner: toDto(ordner, req.userId!), kinder: rows.map((r) => toDto(r, req.userId!)) });
 });
 
 nodesRouter.get('/:id', requireAuth, async (req: AuthRequest, res) => {

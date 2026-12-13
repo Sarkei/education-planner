@@ -6,6 +6,10 @@ import { AdminPage } from './pages/AdminPage';
 import { TrashPage } from './pages/TrashPage';
 import { SearchPage } from './pages/SearchPage';
 import { BenachrichtigungenPage } from './pages/BenachrichtigungenPage';
+import { KalenderPage } from './pages/KalenderPage';
+import { NotenPage } from './pages/NotenPage';
+import { ChatPage } from './pages/ChatPage';
+import { AblagePage } from './pages/AblagePage';
 import { FehlerGrenze } from './components/FehlerGrenze';
 
 function useHashRoute(): string {
@@ -36,6 +40,10 @@ function Router() {
   // Datei öffnen läuft über die zweispaltige Dateien-Ansicht (Baum links, Dokument rechts).
   // #/edit/<id> bleibt gültig, damit alte Links und Lesezeichen weiter funktionieren.
   if (route.startsWith('#/edit/')) return umrahmt(<FilesPage />);
+  if (route.startsWith('#/kalender')) return umrahmt(<KalenderPage />);
+  if (route.startsWith('#/noten')) return umrahmt(<NotenPage />);
+  if (route.startsWith('#/chat')) return umrahmt(<ChatPage />);
+  if (route.startsWith('#/ablage')) return umrahmt(<AblagePage />);
   if (route.startsWith('#/search')) return umrahmt(<SearchPage />);
   if (route.startsWith('#/trash')) return umrahmt(<TrashPage />);
   if (route.startsWith('#/benachrichtigungen')) return umrahmt(<BenachrichtigungenPage />);

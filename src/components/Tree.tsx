@@ -10,10 +10,12 @@ type Props = {
   expanded: Set<string>;
   toggle: (id: string) => void;
   onContextMenu?: (node: NodeItem | null, x: number, y: number) => void;
+  /** Dateien aus dem Rechner auf einen Ordner ziehen — lädt direkt dorthin. */
+  onFilesDrop?: (files: FileList, folderId: string) => void;
 };
 
 /** Ordnerbaum links. Ziehen legt Dateien und Ordner in andere Ordner. */
-export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, onContextMenu }: Props) {
+export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, onContextMenu, onFilesDrop }: Props) {
   const byParent = new Map<string | null, NodeItem[]>();
   for (const node of nodes) {
     const key = node.parentId ?? null;
@@ -50,6 +52,10 @@ export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, on
             onDrop={(e) => {
               e.preventDefault();
               setDropTarget(null);
+              if (node.kind === 'folder' && e.dataTransfer.files?.length && onFilesDrop) {
+                onFilesDrop(e.dataTransfer.files, node.id);
+                return;
+              }
               const dragId = e.dataTransfer.getData('text/plain');
               if (node.kind === 'folder' && dragId && dragId !== node.id) onDrop(dragId, node.id);
             }}

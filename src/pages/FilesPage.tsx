@@ -7,6 +7,7 @@ import {
   ClipboardPaste,
   Copy,
   CopyPlus,
+  Columns2,
   Download,
   ExternalLink,
   FilePlus,
@@ -18,6 +19,7 @@ import {
   Share2,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { api, getToken } from '../lib/api';
 import { navigate } from '../App';
@@ -59,6 +61,12 @@ export function FilesPage() {
   const [nodes, setNodes] = useState<NodeItem[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<string | null>(() => localStorage.getItem(LS_SELECTED) || null);
   const [openFileId, setOpenFileId] = useState<string | null>(() => idFromHash());
+  /** Offene Dokumente als Reiter — wie im Editor, inklusive Schließen. */
+  const [tabs, setTabs] = useState<Array<{ id: string; name: string }>>([]);
+  /** Splitscreen: zwei Dokumente nebeneinander, ab 768 px sichtbar. */
+  const [split, setSplit] = useState(false);
+  const [zweite, setZweite] = useState<string | null>(null);
+  const [fokus, setFokus] = useState<'links' | 'rechts'>('links');
   const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => localStorage.getItem(LS_SIDEBAR) !== 'closed');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -159,6 +167,17 @@ export function FilesPage() {
     [nodes, openFileId],
   );
 
+  // Jede geöffnete Datei bekommt einen Reiter; Namen folgen Umbenennungen.
+  useEffect(() => {
+    if (!openFile) return;
+    setTabs((alt) => {
+      if (alt.some((t) => t.id === openFile.id && t.name === openFile.name)) return alt;
+      return alt.some((t) => t.id === openFile.id)
+        ? alt.map((t) => (t.id === openFile.id ? { ...t, name: openFile.name } : t))
+        : [...alt, { id: openFile.id, name: openFile.name }];
+    });
+  }, [openFile]);
+
   const breadcrumb = useMemo(() => {
     const anchor = openFile ?? nodes.find((n) => n.id === selectedFolder) ?? null;
     const path: NodeItem[] = [];
@@ -209,9 +228,55 @@ export function FilesPage() {
       return;
     }
     setSelectedFolder(node.parentId ?? null);
-    setOpenFileId(node.id);
+    if (split && fokus === 'rechts') {
+      setZweite(node.id);
+    } else {
+      setOpenFileId(node.id);
+      navigate(`#/datei/${node.id}`);
+    }
+    setTabs((alt) => (alt.some((t) => t.id === node.id) ? alt : [...alt, { id: node.id, name: node.name }]));
     setDrawerOpen(false);
-    navigate(`#/datei/${node.id}`);
+  }
+
+  /** Reiter schließen; der nächste links davon wird aktiv. */
+  function tabSchliessen(id: string) {
+    const rest = tabs.filter((t) => t.id !== id);
+    setTabs(rest);
+    if (zweite === id) setZweite(null);
+    if (openFileId === id) {
+      const naechste = rest.length ? rest[rest.length - 1].id : null;
+      setOpenFileId(naechste);
+      if (!naechste) {
+        setSplit(false);
+        navigate('#/files');
+      } else {
+        navigate(`#/datei/${naechste}`);
+      }
+    }
+  }
+
+  function reiteWaehlen(id: string) {
+    if (split && fokus === 'rechts') {
+      setZweite(id);
+    } else {
+      setOpenFileId(id);
+      navigate(`#/datei/${id}`);
+    }
+  }
+
+  /** Splitscreen ein- oder ausschalten; beim Einschalten ein zweites Dokument wählen. */
+  function splitUmschalten() {
+    if (split) {
+      setSplit(false);
+      setZweite(null);
+      setFokus('links');
+      return;
+    }
+    const anderes = tabs.find((t) => t.id !== openFileId);
+    if (!anderes) return;
+    setZweite(anderes.id);
+    setFokus('rechts');
+    setSplit(true);
   }
 
   async function moveNode(dragId: string, targetId: string | null) {
@@ -262,8 +327,12 @@ export function FilesPage() {
   }
 
   /** Upload in Teilen — so passen auch große Dateien durch den Tunnel. */
-  async function uploadFiles(files: FileList | File[]) {
-    const parentId = folderForNew;
+  async function uploadFiles(files: FileList | File[], zielId?: string) {
+    /**
+     * Ablageziel: der Ordner, auf den gerade gezeigt wurde, sonst der Ordner
+     * der offenen Datei bzw. die Baumauswahl, sonst die oberste Ebene.
+     */
+    const parentId = zielId ?? folderForNew;
     for (const file of Array.from(files)) {
       setUploads((prev) => [...prev, { name: file.name, percent: 0 }]);
       try {
@@ -473,6 +542,7 @@ export function FilesPage() {
             expanded={expanded}
             toggle={toggle}
             onContextMenu={(node, x, y) => setMenu({ x, y, node })}
+            onFilesDrop={(files, ziel) => void uploadFiles(files, ziel)}
           />
         )}
         {sharedRoots.length > 0 && (
@@ -486,6 +556,7 @@ export function FilesPage() {
               expanded={expanded}
               toggle={toggle}
               onContextMenu={(node, x, y) => setMenu({ x, y, node })}
+              onFilesDrop={(files, ziel) => void uploadFiles(files, ziel)}
             />
           </>
         )}
@@ -566,15 +637,67 @@ export function FilesPage() {
           <div className="flex min-h-0 flex-1">
             <div className="min-h-0 min-w-0 flex-1">
             {openFileId ? (
-              <EditorPane
-                nodeId={openFileId}
-                stand={stand}
-                onClose={() => {
-                  setOpenFileId(null);
-                  navigate('#/files');
-                }}
-                zusatz={<AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />}
-              />
+              <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+                {/* Reiter wie im Editor: Wechsel per Klick, Schließen per Kreuz, Split rechts daneben */}
+                <div className="flex items-center gap-1 border-b border-[var(--line)] px-1.5 py-1">
+                  <div className="scroll-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+                    {tabs.map((tab) => {
+                      const aktiv = split && fokus === 'rechts' ? tab.id === zweite : tab.id === openFileId;
+                      const offenIrgendwo = tab.id === openFileId || (split && tab.id === zweite);
+                      return (
+                        <span
+                          key={tab.id}
+                          className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] ${
+                            aktiv
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                              : offenIrgendwo
+                                ? 'border-[var(--line)] bg-[var(--surface-2)]'
+                                : 'border-transparent'
+                          }`}
+                        >
+                          <button className="max-w-[11rem] truncate" onClick={() => reiteWaehlen(tab.id)} title={tab.name}>
+                            {tab.name}
+                          </button>
+                          <button
+                            className="rounded p-0.5 text-muted hover:text-[var(--danger)]"
+                            onClick={() => tabSchliessen(tab.id)}
+                            title="Reiter schließen"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <button
+                    className={`btn btn-ghost hidden !px-1.5 !py-1 md:inline-flex ${split ? 'text-[var(--accent)]' : ''}`}
+                    onClick={splitUmschalten}
+                    disabled={tabs.length < 2}
+                    title={split ? 'Splitscreen schließen' : 'Zweites Dokument daneben öffnen'}
+                  >
+                    <Columns2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div
+                  className={`h-full min-h-0 flex-1 ${
+                    split && zweite ? 'grid grid-rows-1 md:grid-cols-2 md:divide-x md:divide-[var(--line)]' : 'flex'
+                  }`}
+                >
+                  <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" onMouseDown={() => setFokus('links')}>
+                    <EditorPane
+                      nodeId={openFileId}
+                      stand={stand}
+                      onClose={() => tabSchliessen(openFileId)}
+                      zusatz={<AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />}
+                    />
+                  </div>
+                  {split && zweite && (
+                    <div className="hidden h-full min-h-0 min-w-0 flex-1 flex-col md:flex" onMouseDown={() => setFokus('rechts')}>
+                      <EditorPane nodeId={zweite} onClose={() => tabSchliessen(zweite)} />
+                    </div>
+                  )}
+                </div>
+              </div>
             ) : (
               <>
                 {/*

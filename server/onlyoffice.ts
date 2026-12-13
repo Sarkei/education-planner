@@ -55,7 +55,14 @@ officeRouter.post('/nodes/:id/config', requireAuth, async (req: AuthRequest, res
     [node.id, docKey],
   );
 
-  const editable = canWrite(access);
+  /*
+   * Lesemodus auf Wunsch des Clients (Handy): Die Rechte stecken im signierten
+   * Token, nachträgliche Änderungen im Browser würden die Signatur brechen und
+   * der Dokumentenserver antwortet mit „keine Rechte". Deshalb entscheidet der
+   * Server hier, nicht das Frontend.
+   */
+  const nurLesen = Boolean((req.body as { nurLesen?: boolean } | undefined)?.nurLesen);
+  const editable = canWrite(access) && !nurLesen;
   const config = {
     document: {
       fileType: ext,

@@ -6,6 +6,41 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [2.0.0] — 13.12.2026
+
+### Hinzugefügt
+- **Kalender** mit Monatsraster, Tagesagenda und Einträgen für Termin, Prüfung und
+  Berichtsheft. WebUntis-Stundenplan und Prüfungen werden live gelesen (JSON-RPC plus
+  REST-API, zehn Minuten Cache) und erscheinen als schreibgeschützte Einträge.
+- **iCal-Abo** je Nutzer (`/ical/<token>`): Stundenplan, Prüfungen, Berichtshefte und
+  eigene Termine in einem Feed, abonnierbar in Google Kalender. Token overrides per Knopf,
+  Abo löschbar.
+- **Notenbereich** mit Schuljahren, Fächern und Einzelnoten. System je Schuljahr: Noten
+  1–6 oder Punkte 0–15 (umgerechnet mit 1 + (15 − Punkte) / 3). Gewicht je Eintrag,
+  Schnitt je Fach und Schuljahr.
+- **Sammelablage** als fester Ordner je Nutzer mit eigener Ansicht: hochladen, sammeln,
+  per „Einpflegen" in den Baum verschieben.
+- **Chat** mit direkten Unterhaltungen und Gruppen, Ungelesen-Zähler, Dateiversand als
+  Verweis — Empfänger bekommen automatisch Leserecht. Abfrage alle fünf Sekunden.
+- **Datei-Reiter** über dem Dokument und **Splitscreen** mit zwei offenen Dokumenten
+  nebeneinander ab 768 px.
+- Untere Leiste am Handy führt jetzt Dateien, Kalender, Noten, Chat und „Mehr".
+
+### Geändert
+- `.drawio` öffnet als XML-Text im Editor statt im Office-Editor (der konnte es nicht).
+- Handy: Office-Dokumente und PDFs öffnen schreibgeschützt. Die Rechte entscheidet der
+  Server, weil sie im signierten ONLYOFFICE-Token stecken.
+- Dateien lassen sich aus dem Rechner direkt auf einen Ordner im Baum ziehen.
+
+### Behoben
+- Der Office-Editor füllte nur ein Drittel der Höhe, weil die Flex-Kette kein `h-full`
+  hatte; iframe jetzt fensterhoch.
+- Async-Fehler in Express-Handlern ließen Anfragen ohne Antwort hängen (524 nach zwei
+  Minuten). Die neuen Router fangen sie ab und antworten mit 500.
+- `DELETE /api/termine/feed` wurde von `/:id` abgefangen und warf einen UUID-Fehler.
+- `X-Powered-By` entfernt.
+
+
 ## [1.0.7] — 13.12.2026
 
 ### Geändert

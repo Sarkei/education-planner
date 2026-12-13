@@ -67,6 +67,7 @@ export type NodeRow = {
   trashed_from: string | null;
   updated_at: string;
   position: number;
+  special?: string | null;
 };
 
 export type Access = { node: NodeRow; level: 'owner' | 'edit' | 'view' };

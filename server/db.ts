@@ -96,5 +96,87 @@ export async function initDb(): Promise<void> {
     );
     alter table office_sessions add column if not exists last_saved_at timestamptz;
     alter table office_sessions add column if not exists last_status integer;
+
+    /* --- Kalender: Termine, Prüfungen und Berichtsheft-Abgaben je Nutzer --- */
+    alter table users add column if not exists ical_token text;
+    create unique index if not exists users_ical_token_idx on users(ical_token);
+
+    create table if not exists termine (
+      id uuid primary key,
+      user_id integer not null references users(id) on delete cascade,
+      titel text not null,
+      art text not null default 'termin' check (art in ('termin','pruefung','berichtsheft','stunde')),
+      fach text,
+      ort text,
+      notiz text,
+      start timestamptz not null,
+      ende timestamptz,
+      ganztaegig boolean not null default false,
+      quelle text not null default 'manuell',
+      created_at timestamptz not null default now()
+    );
+    create index if not exists termine_user_start_idx on termine(user_id, start);
+
+    /* --- Noten: Schuljahr → Fach → Einzelnote, System je Schuljahr --- */
+    create table if not exists schuljahre (
+      id serial primary key,
+      user_id integer not null references users(id) on delete cascade,
+      name text not null,
+      system text not null default 'noten' check (system in ('noten','punkte')),
+      von date,
+      bis date,
+      created_at timestamptz not null default now()
+    );
+    create index if not exists schuljahre_user_idx on schuljahre(user_id);
+
+    create table if not exists faecher (
+      id serial primary key,
+      schuljahr_id integer not null references schuljahre(id) on delete cascade,
+      name text not null,
+      position integer not null default 0
+    );
+
+    create table if not exists noten (
+      id serial primary key,
+      fach_id integer not null references faecher(id) on delete cascade,
+      titel text not null,
+      art text not null default 'sonstig',
+      wert numeric(5,2) not null,
+      gewicht numeric(4,2) not null default 1,
+      datum date,
+      notiz text,
+      created_at timestamptz not null default now()
+    );
+    create index if not exists noten_fach_idx on noten(fach_id);
+
+    /* --- Chat: direkt oder Gruppe, Nachrichten mit Dateiverweis --- */
+    create table if not exists chats (
+      id uuid primary key,
+      art text not null default 'direkt' check (art in ('direkt','gruppe')),
+      titel text,
+      created_by integer not null references users(id) on delete cascade,
+      created_at timestamptz not null default now()
+    );
+
+    create table if not exists chat_mitglieder (
+      chat_id uuid not null references chats(id) on delete cascade,
+      user_id integer not null references users(id) on delete cascade,
+      last_read_at timestamptz not null default now(),
+      primary key (chat_id, user_id)
+    );
+
+    create table if not exists chat_nachrichten (
+      id uuid primary key,
+      chat_id uuid not null references chats(id) on delete cascade,
+      user_id integer not null references users(id) on delete cascade,
+      text text not null default '',
+      node_id uuid references nodes(id) on delete set null,
+      created_at timestamptz not null default now()
+    );
+    create index if not exists chat_nachrichten_chat_idx on chat_nachrichten(chat_id, created_at);
+
+    /* --- Sammelablage: fester Ordner je Nutzer --- */
+    alter table nodes add column if not exists special text;
+    create unique index if not exists nodes_special_idx on nodes(owner_id, special) where special is not null;
   `);
 }

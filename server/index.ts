@@ -17,6 +17,9 @@ import { startIndexer } from './indexer';
 import { ensureDirs } from './storage';
 import { pushRouter, sendePushAnNutzer } from './push-route';
 import { benachrichtige, benachrichtigungsRouter } from './benachrichtigungen';
+import { icalRouter, termineRouter } from './termine';
+import { notenRouter } from './noten';
+import { chatRouter } from './chat';
 
 /** Versand an einen Nutzer in der Form, die `benachrichtige` erwartet. */
 const sendeAn =
@@ -32,6 +35,8 @@ process.on('uncaughtException', (error) => {
 });
 
 const app = express();
+// Kein Technologie-Fingerabdruck in jeder Antwort.
+app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 
 const dist = path.join(process.cwd(), 'dist');
@@ -44,6 +49,12 @@ app.get('/api/health', async (_req, res) => {
     res.status(500).json({ ok: false, error: e instanceof Error ? e.message : 'db' });
   }
 });
+
+/*
+ * Kalender-Abo: Google ruft diesen Pfad ohne Sitzung ab, deshalb haengt die
+ * Freigabe am Token in der URL und nicht am Login.
+ */
+app.use('/ical', icalRouter);
 
 app.use('/api', attachUser);
 app.use('/api/auth', authRouter);
@@ -67,6 +78,9 @@ app.use('/api/nodes', annotateRouter);
 app.use('/api/uploads', uploadsRouter);
 app.use('/api/drive-import', driveImportRouter);
 app.use('/api/shares', sharesRouter);
+app.use('/api/termine', termineRouter);
+app.use('/api/noten', notenRouter);
+app.use('/api/chat', chatRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/assistent', assistentRouter);
 app.use('/api', officeRouter);
