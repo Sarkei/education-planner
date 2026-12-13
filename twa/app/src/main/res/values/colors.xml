@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="shortcut_background">#0e1116</color>
-    <color name="ic_launcher_background">#5f6f9c</color>
+    <!-- Nur der Shortcut-Hintergrund; colorPrimary und Verwandte kommen aus
+         build.gradle (resValue) — doppelt gesetzt waere es ein Baufehler. -->
+    <color name="shortcut_background">#8aabcf</color>
 </resources>
