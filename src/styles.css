@@ -1013,3 +1013,124 @@ body {
   .anmeldung__textlink { transition: none; }
 }
 
+
+/* --- Untere Leiste am Handy ------------------------------------------- */
+/*
+ * Die Hauptnavigation liegt mobil unten in der Daumen-Zone. Ab 768 px
+ * übernimmt wieder die Kopfzeile, die Leiste verschwindet dann.
+ * Bei mehr als fünf Zielen klappt der letzte Punkt „Mehr" die übrigen
+ * nach oben auf.
+ */
+.app-tabbar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 45;
+  padding: 0 6px env(safe-area-inset-bottom, 0px);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  transform: translateZ(0);
+}
+
+@media (min-width: 768px) {
+  .app-tabbar { display: none; }
+}
+
+.app-tabbar__row {
+  display: flex;
+  align-items: stretch;
+  height: var(--tabbar-hoehe, 58px);
+}
+
+.app-tabbar__item {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-tabbar__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.app-tabbar__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.app-tabbar__item.is-active { color: var(--accent); }
+
+.app-tabbar__item.is-active .app-tabbar__icon { background: var(--accent-soft); }
+
+.app-tabbar__item:active .app-tabbar__icon { background: var(--surface-3); }
+
+.app-tabbar__text {
+  line-height: 1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-tabbar__mehr {
+  position: absolute;
+  inset-inline: 8px;
+  bottom: calc(100% + 8px);
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 18px 44px -20px rgb(0 0 0 / 0.5);
+}
+
+.app-tabbar__mehr button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-tabbar__mehr button:hover { background: var(--surface-2); }
+.app-tabbar__mehr button.is-active { color: var(--accent); font-weight: 600; }
+.app-tabbar__mehr .app-count { margin-left: auto; }
+
+@media (max-width: 767px) {
+  .app-mobile-nav { display: none; }
+  .app-inhalt {
+    padding-bottom: calc(var(--tabbar-hoehe, 58px) + env(safe-area-inset-bottom, 0px) + 20px);
+  }
+}
+
+/* Mobil ersetzt die untere Leiste die Pillen in der Kopfzeile. */
+@media (max-width: 767px) {
+  .pill-nav { display: none; }
+}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Bell, Files, LogOut, Moon, Search, Sun, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { navigate } from '../App';
@@ -8,6 +8,7 @@ type Tab = 'files' | 'search' | 'trash' | 'users';
 /** Gemeinsamer Rahmen: Serifenkopf, Pill-Navigation, helles/dunkles Design. */
 export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
   const { user, logout } = useAuth();
+  const [mehrOffen, setMehrOffen] = useState(false);
   const theme = (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') || 'dark';
 
   function toggleTheme() {
@@ -25,6 +26,11 @@ export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
     { id: 'trash', label: 'Papierkorb', icon: <Trash2 className="h-3.5 w-3.5" />, hash: '#/trash' },
     { id: 'users', label: 'Nutzer', icon: <Users className="h-3.5 w-3.5" />, hash: '#/users', adminOnly: true },
   ];
+
+  const sichtbar = tabs.filter((t) => !t.adminOnly || user?.role === 'admin');
+  // Höchstens fünf Ziele in der unteren Leiste; der Rest liegt hinter „Mehr".
+  const direkt = sichtbar.length > 5 ? sichtbar.slice(0, 4) : sichtbar;
+  const weitere = sichtbar.length > 5 ? sichtbar.slice(4) : [];
 
   return (
     <div className="flex h-full flex-col">
@@ -49,8 +55,7 @@ export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
           </div>
 
           <nav className="pill-nav ml-auto">
-            {tabs
-              .filter((t) => !t.adminOnly || user?.role === 'admin')
+            {sichtbar
               .map((t) => (
                 <button key={t.id} className={`pill ${tab === t.id ? 'active' : ''}`} onClick={() => navigate(t.hash)}>
                   {t.icon}
@@ -78,7 +83,75 @@ export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+      <div className="app-inhalt min-h-0 flex-1 overflow-hidden">{children}</div>
+
+      <nav className="app-tabbar" aria-label="Education Planner Bereiche">
+        <div className="app-tabbar__row">
+          {direkt.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`app-tabbar__item${tab === t.id ? ' is-active' : ''}`}
+              onClick={() => {
+                setMehrOffen(false);
+                navigate(t.hash);
+              }}
+              aria-current={tab === t.id ? 'page' : undefined}
+            >
+              <span className="app-tabbar__icon">{t.icon}</span>
+              <span className="app-tabbar__text">{t.label}</span>
+            </button>
+          ))}
+
+          {weitere.length > 0 && (
+            <button
+              type="button"
+              className={`app-tabbar__item${weitere.some((t) => t.id === tab) ? ' is-active' : ''}`}
+              onClick={() => setMehrOffen((offen) => !offen)}
+              aria-expanded={mehrOffen}
+              aria-haspopup="menu"
+            >
+              <span className="app-tabbar__icon">
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="5" cy="12" r="1" />
+                  <circle cx="12" cy="12" r="1" />
+                  <circle cx="19" cy="12" r="1" />
+                </svg>
+              </span>
+              <span className="app-tabbar__text">Mehr</span>
+            </button>
+          )}
+        </div>
+
+        {mehrOffen && weitere.length > 0 && (
+          <div className="app-tabbar__mehr" role="menu">
+            {weitere.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="menuitem"
+                className={tab === t.id ? 'is-active' : undefined}
+                onClick={() => {
+                  setMehrOffen(false);
+                  navigate(t.hash);
+                }}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </nav>
     </div>
   );
 }
