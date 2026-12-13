@@ -25,8 +25,9 @@ import { canWrite, fail, nodeAccess, requireAuth, type AuthRequest } from './gua
 import { absolute, FILES_ROOT, relative as relativePath, safeName, writeAtomic } from './storage';
 import { indexNode } from './indexer';
 import { mimeFor } from './templates';
+import { sicher } from './async-router';
 
-export const driveImportRouter = Router();
+export const driveImportRouter = sicher(Router());
 
 /** Ordner, die nicht mitkommen (Versionsverwaltung, Systemmüll). */
 const AUSLASSEN = new Set(['.git', '.svn', '.DS_Store', 'Thumbs.db', 'node_modules', '__pycache__']);

@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [2.0.2] — 13.12.2026
+
+### Behoben
+- Fehlerhafte IDs in der URL (z. B. eine alte Lesezeichen-ID) ließen Anfragen ohne
+  Antwort stehen und endeten nach zwei Minuten im 524. Alle Router laufen jetzt über den
+  Fehler-Wrapper und antworten sofort mit 500.
+
+
 ## [2.0.1] — 13.12.2026
 
 ### Hinzugefügt

@@ -6,8 +6,9 @@ import { pool } from './db';
 import { canWrite, fail, loadNode, nodeAccess, requireAuth, type AuthRequest } from './guards';
 import { absolute, saveVersion, writeAtomic } from './storage';
 import { indexNode } from './indexer';
+import { sicher } from './async-router';
 
-export const officeRouter = Router();
+export const officeRouter = sicher(Router());
 
 const DS_PUBLIC_URL = (process.env.ONLYOFFICE_URL || 'https://office.nas-timgreen.com').replace(/\/+$/, '');
 const DS_SECRET = process.env.ONLYOFFICE_JWT_SECRET || '';

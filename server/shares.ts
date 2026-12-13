@@ -4,6 +4,7 @@ import { pool } from './db';
 import { canWrite, fail, nodeAccess, requireAuth, type AuthRequest } from './guards';
 import { benachrichtige } from './benachrichtigungen';
 import { sendePushAnNutzer } from './push-route';
+import { sicher } from './async-router';
 
 /** Versand an einen Nutzer in der Form, die `benachrichtige` erwartet. */
 const sendeAn =
@@ -11,7 +12,7 @@ const sendeAn =
   (n: { titel: string; text: string; url?: string; tag?: string; dringend?: boolean }) =>
     sendePushAnNutzer(pool, nutzerId, n);
 
-export const sharesRouter = Router();
+export const sharesRouter = sicher(Router());
 
 /** Wer hat Zugriff auf diesen Knoten? (Eigentümer sieht die Liste.) */
 sharesRouter.get('/:id', requireAuth, async (req: AuthRequest, res) => {

@@ -5,8 +5,9 @@ import jwt from 'jsonwebtoken';
 import { fail, requireAuth, type AuthRequest, type NodeRow } from './guards';
 import { absolute } from './storage';
 import { indexPending } from './indexer';
+import { sicher } from './async-router';
 
-export const searchRouter = Router();
+export const searchRouter = sicher(Router());
 
 
 /**

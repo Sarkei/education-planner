@@ -7,6 +7,7 @@ import { canWrite, nodeAccess, requireAuth, fail, type AuthRequest } from './gua
 import { absolute, saveVersion, writeAtomic } from './storage';
 import { pool } from './db';
 import { indexNode } from './indexer';
+import { sicher } from './async-router';
 
 /**
  * Anmerkungen in ein PDF schreiben (Text, Freihand, Textmarker).
@@ -19,7 +20,7 @@ import { indexNode } from './indexer';
  * Koordinaten kommen in PDF-Punkten mit Ursprung **oben links** an (so rechnet
  * der Browser) und werden hier auf den PDF-Ursprung unten links umgerechnet.
  */
-export const annotateRouter = Router();
+export const annotateRouter = sicher(Router());
 
 const punkt = z.object({ x: z.number(), y: z.number() });
 

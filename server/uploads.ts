@@ -9,8 +9,9 @@ import { canWrite, fail, nodeAccess, requireAuth, type AuthRequest, type NodeRow
 import { absolute, relative as relativePath, safeName, TMP_ROOT, writeAtomic } from './storage';
 import { indexNode } from './indexer';
 import { mimeFor } from './templates';
+import { sicher } from './async-router';
 
-export const uploadsRouter = Router();
+export const uploadsRouter = sicher(Router());
 
 const CHUNK_LIMIT = '96mb';
 

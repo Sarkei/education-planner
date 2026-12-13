@@ -10,8 +10,9 @@ import { canWrite, fail, loadNode, nodeAccess, requireAuth, type AuthRequest, ty
 import { absolute, copyPath, ensureDirs, movePath, relative as relativePath, safeName, saveVersion, TRASH_ROOT, writeAtomic } from './storage';
 import { emptyFileFor, mimeFor } from './templates';
 import { indexNode } from './indexer';
+import { sicher } from './async-router';
 
-export const nodesRouter = Router();
+export const nodesRouter = sicher(Router());
 
 type NodeDto = {
   id: string;

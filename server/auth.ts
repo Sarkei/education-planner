@@ -4,8 +4,9 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { pool } from './db';
 import { fail, requireAdmin, requireAuth, signToken, type AuthRequest } from './guards';
+import { sicher } from './async-router';
 
-export const authRouter = Router();
+export const authRouter = sicher(Router());
 
 const credentials = z.object({
   email: z.string().email('Bitte eine gültige E-Mail angeben.'),

@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { requireAuth, fail, nodeAccess, type AuthRequest } from './guards';
 import { agentLauf, resolveProvider, WERKZEUGE } from './assistent';
 import { pool } from './db';
+import { sicher } from './async-router';
 
-export const assistentRouter = Router();
+export const assistentRouter = sicher(Router());
 
 /** Tabelle beim Start anlegen, falls sie fehlt. */
 let tabelleBereit = false;
