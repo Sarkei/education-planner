@@ -6,6 +6,23 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [2.1.0] — 13.12.2026
+
+### Hinzugefügt
+- **WebUntis-Zugang je Nutzer** statt einer Server-Variable: Die Einstellungen haben eine
+  Schulsuche (offene WebUntis-Abfrage), Anmeldung mit Benutzer und Passwort, Status mit
+  Klasse und letzter Prüfung, Prüfen und Trennen. Das Passwort liegt AES-256-GCM
+  verschlüsselt in der Datenbank und wird nie zurückgegeben.
+- **Seite Einstellungen** (`#/einstellungen`): WebUntis, Kalender-Abo-Link, Darstellung
+  hell/dunkel, Konto. Der Kalender verweist ohne Zugang dorthin statt auf eine
+  Server-Einstellung.
+
+### Geändert
+- Stundenplan-Cache je Nutzer geschlüsselt — vorher global nach Datum, wodurch mehrere
+  Nutzer sich denselben Plan geteilt hätten. Namenslisten ebenso je Nutzer, Sitzung wird
+  bei Ablauf einmal erneuert.
+- Designwechsel wirkt sofort; der bisherige Neuladen der Seite entfällt.
+
 ## [2.0.2] — 13.12.2026
 
 ### Behoben

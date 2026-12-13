@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { pool } from './db';
 import { fail, requireAuth, type AuthRequest } from './guards';
 import { sicher } from './async-router';
+import { hatZugang, stundenplanFuer } from './untis';
+
+export { berlinIso } from './zeit';
 
 /**
  * Kalender des Education Planners.
@@ -30,218 +33,6 @@ export type Eintrag = {
   quelle: 'manuell' | 'webuntis';
   code?: string;
 };
-
-/* ------------------------------------------------------------------ */
-/* WebUntis                                                            */
-/* ------------------------------------------------------------------ */
-
-const WU = {
-  school: process.env.WEBUNTIS_SCHOOL || '',
-  user: process.env.WEBUNTIS_USER || '',
-  password: process.env.WEBUNTIS_PASSWORD || '',
-  personId: Number(process.env.WEBUNTIS_PERSON_ID || 0),
-  base: (process.env.WEBUNTIS_BASE || '').replace(/\/+$/, ''),
-};
-
-export function webuntisBereit(): boolean {
-  return Boolean(WU.school && WU.user && WU.password && WU.personId);
-}
-
-function wuBasis(): string {
-  return WU.base || `https://${WU.school}.webuntis.com`;
-}
-
-type Namensliste = Map<number, string>;
-
-const namenCache: { stand: number; werte: Record<string, Namensliste> } = { stand: 0, werte: {} };
-const planCache = new Map<string, { stand: number; eintraege: Eintrag[] }>();
-const CACHE_MS = 10 * 60 * 1000;
-
-async function wuLogin(): Promise<string> {
-  const url = `${wuBasis()}/WebUntis/jsonrpc.do?school=${encodeURIComponent(WU.school)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      id: 'login',
-      method: 'authenticate',
-      params: { user: WU.user, password: WU.password, client: 'education-planner' },
-      jsonrpc: '2.0',
-    }),
-  });
-  const setCookies =
-    typeof (res.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie === 'function'
-      ? (res.headers as unknown as { getSetCookie: () => string[] }).getSetCookie()
-      : [res.headers.get('set-cookie') || ''];
-  const cookie = setCookies.map((c) => c.split(';')[0]).filter(Boolean).join('; ');
-  const data = (await res.json()) as { error?: { message?: string } };
-  if (data.error) throw new Error(`WebUntis-Login: ${data.error.message || 'abgelehnt'}`);
-  if (!cookie) throw new Error('WebUntis-Login ohne Sitzung');
-  return cookie;
-}
-
-async function wuRpc<T>(cookie: string, method: string, params: unknown): Promise<T> {
-  const url = `${wuBasis()}/WebUntis/jsonrpc.do?school=${encodeURIComponent(WU.school)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie },
-    body: JSON.stringify({ id: method, method, params, jsonrpc: '2.0' }),
-  });
-  const data = (await res.json()) as { result?: T; error?: { message?: string } };
-  if (data.error) throw new Error(`WebUntis ${method}: ${data.error.message || 'Fehler'}`);
-  return data.result as T;
-}
-
-async function namen(cookie: string): Promise<Record<string, Namensliste>> {
-  if (Date.now() - namenCache.stand < 24 * 60 * 60 * 1000 && Object.keys(namenCache.werte).length) {
-    return namenCache.werte;
-  }
-  const [subjects, teachers, rooms, klassen] = await Promise.all([
-    wuRpc<Array<{ id: number; name: string; longName?: string }>>(cookie, 'getSubjects', {}).catch(() => []),
-    wuRpc<Array<{ id: number; name: string; longName?: string }>>(cookie, 'getTeachers', {}).catch(() => []),
-    wuRpc<Array<{ id: number; name: string; longName?: string }>>(cookie, 'getRooms', {}).catch(() => []),
-    wuRpc<Array<{ id: number; name: string; longName?: string }>>(cookie, 'getKlassen', {}).catch(() => []),
-  ]);
-  const bauen = (liste: Array<{ id: number; name: string; longName?: string }>): Namensliste =>
-    new Map(liste.map((e) => [e.id, e.longName || e.name]));
-  namenCache.werte = {
-    subjects: bauen(subjects),
-    teachers: bauen(teachers),
-    rooms: bauen(rooms),
-    klassen: bauen(klassen),
-  };
-  namenCache.stand = Date.now();
-  return namenCache.werte;
-}
-
-function ymd(date: Date): string {
-  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
-}
-
-/** Minutenversatz von Europe/Berlin gegenüber UTC zum Zeitpunkt `utcMs`. */
-function berlinOffsetMinuten(utcMs: number): number {
-  const teile = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Europe/Berlin',
-    timeZoneName: 'shortOffset',
-  }).formatToParts(new Date(utcMs));
-  const zone = teile.find((t) => t.type === 'timeZoneName')?.value || 'GMT+1';
-  const treffer = zone.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
-  if (!treffer) return 60;
-  const vorzeichen = treffer[1] === '-' ? -1 : 1;
-  return vorzeichen * (Number(treffer[2]) * 60 + Number(treffer[3] || 0));
-}
-
-/** Ortszeit Berlin → ISO-Zeitstempel (UTC). */
-export function berlinIso(datum: string, hhmm: number): string {
-  const [jahr, monat, tag] = datum.split('-').map(Number);
-  const stunde = Math.floor(hhmm / 100);
-  const minute = hhmm % 100;
-  let zeit = Date.UTC(jahr, monat - 1, tag, stunde, minute);
-  const erster = berlinOffsetMinuten(zeit);
-  zeit -= erster * 60_000;
-  const zweiter = berlinOffsetMinuten(zeit);
-  if (zweiter !== erster) zeit += (erster - zweiter) * 60_000;
-  return new Date(zeit).toISOString();
-}
-
-function ymdIso(datum: number): string {
-  const s = String(datum);
-  return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
-}
-
-type Lektion = {
-  id: number;
-  date: number;
-  startTime: number;
-  endTime: number;
-  code?: string;
-  subject?: Array<{ id: number }>;
-  teachers?: Array<{ id: number }>;
-  rooms?: Array<{ id: number }>;
-  klassen?: Array<{ id: number }>;
-  lstext?: string;
-  info?: string;
-};
-
-type Pruefung = {
-  id: number;
-  examType?: string;
-  subject?: string | { name?: string };
-  examDate: number;
-  startTime?: number;
-  endTime?: number;
-  rooms?: string[];
-  teachers?: string[];
-  text?: string;
-};
-
-async function wuPlan(von: Date, bis: Date): Promise<Eintrag[]> {
-  if (!webuntisBereit()) return [];
-  const schluessel = `${ymd(von)}-${ymd(bis)}`;
-  const treffer = planCache.get(schluessel);
-  if (treffer && Date.now() - treffer.stand < CACHE_MS) return treffer.eintraege;
-
-  const cookie = await wuLogin();
-  const [stunden, pruefungen, liste] = await Promise.all([
-    wuRpc<Lektion[]>(cookie, 'getTimetable', {
-      id: WU.personId,
-      type: 5,
-      startDate: Number(ymd(von)),
-      endDate: Number(ymd(bis)),
-      options: { element: { id: WU.personId, type: 5 } },
-    }).catch(() => [] as Lektion[]),
-    fetch(`${wuBasis()}/WebUntis/api/exams?startDate=${ymd(von)}&endDate=${ymd(bis)}&format=1`, {
-      headers: { Cookie: cookie },
-    })
-      .then((r) => (r.ok ? r.json() : { data: { exams: [] } }))
-      .then((d: { data?: { exams?: Pruefung[] } }) => d.data?.exams ?? [])
-      .catch(() => [] as Pruefung[]),
-    namen(cookie).catch(() => ({}) as Record<string, Namensliste>),
-  ]);
-
-  const eintraege: Eintrag[] = [];
-  for (const stunde of stunden) {
-    const datum = ymdIso(stunde.date);
-    const fach = stunde.subject?.map((s) => liste.subjects?.get(s.id) || String(s.id)).join(', ') || 'Unterricht';
-    const lehrer = stunde.teachers?.map((t) => liste.teachers?.get(t.id) || '').filter(Boolean).join(', ');
-    const raum = stunde.rooms?.map((r) => liste.rooms?.get(r.id) || '').filter(Boolean).join(', ');
-    const ausgefallen = stunde.code === 'cancelled';
-    eintraege.push({
-      id: `wu:${stunde.id}:${datum}:${stunde.startTime}`,
-      titel: ausgefallen ? `${fach} — entfällt` : fach,
-      art: 'stunde',
-      fach,
-      ort: raum || null,
-      notiz: [lehrer && `Lehrer: ${lehrer}`, stunde.info, stunde.lstext].filter(Boolean).join('\n') || null,
-      start: berlinIso(datum, stunde.startTime),
-      ende: berlinIso(datum, stunde.endTime),
-      ganztaegig: false,
-      quelle: 'webuntis',
-      code: stunde.code,
-    });
-  }
-  for (const pruefung of pruefungen) {
-    const datum = ymdIso(pruefung.examDate);
-    const fach = typeof pruefung.subject === 'string' ? pruefung.subject : pruefung.subject?.name || 'Prüfung';
-    eintraege.push({
-      id: `wu-exam:${pruefung.id}`,
-      titel: `${pruefung.examType ? `${pruefung.examType}: ` : ''}${fach}`,
-      art: 'pruefung',
-      fach,
-      ort: pruefung.rooms?.join(', ') || null,
-      notiz: [pruefung.text, pruefung.teachers?.length ? `Lehrer: ${pruefung.teachers.join(', ')}` : '']
-        .filter(Boolean)
-        .join('\n') || null,
-      start: berlinIso(datum, pruefung.startTime || 800),
-      ende: pruefung.endTime ? berlinIso(datum, pruefung.endTime) : null,
-      ganztaegig: false,
-      quelle: 'webuntis',
-    });
-  }
-  eintraege.sort((a, b) => a.start.localeCompare(b.start));
-  planCache.set(schluessel, { stand: Date.now(), eintraege });
-  return eintraege;
-}
 
 /* ------------------------------------------------------------------ */
 /* Eigene Termine                                                      */
@@ -282,7 +73,7 @@ async function eigeneTermine(userId: number, von: Date, bis: Date): Promise<Eint
 async function alleEintraege(userId: number, von: Date, bis: Date): Promise<Eintrag[]> {
   const [eigen, plan] = await Promise.all([
     eigeneTermine(userId, von, bis),
-    wuPlan(von, bis).catch((e) => {
+    stundenplanFuer(userId, von, bis).catch((e) => {
       console.error('[webuntis]', (e as Error).message);
       return [] as Eintrag[];
     }),
@@ -410,7 +201,7 @@ termineRouter.get('/', requireAuth, async (req: AuthRequest, res) => {
   const token = await tokenFuer(req.userId!);
   res.json({
     eintraege: await alleEintraege(req.userId!, von, bis),
-    webuntis: webuntisBereit(),
+    webuntis: await hatZugang(req.userId!),
     feed: token ? { token, url: feedUrl(token) } : null,
   });
 });

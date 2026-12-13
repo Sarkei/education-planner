@@ -1,23 +1,39 @@
 import { useState, type ReactNode } from 'react';
-import { Bell, CalendarDays, Files, GraduationCap, Inbox, LogOut, MessageCircle, Moon, Search, Sun, Trash2, Users } from 'lucide-react';
+import { Bell, BookOpen, CalendarDays, Files, GraduationCap, Inbox, LogOut, MessageCircle, Moon, Search, Settings, Sun, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { navigate } from '../App';
 
-type Tab = 'files' | 'kalender' | 'noten' | 'chat' | 'ablage' | 'search' | 'trash' | 'users';
+type Tab =
+  | 'files'
+  | 'kalender'
+  | 'noten'
+  | 'berichtsheft'
+  | 'chat'
+  | 'ablage'
+  | 'search'
+  | 'trash'
+  | 'users'
+  | 'einstellungen';
 
 /** Gemeinsamer Rahmen: Serifenkopf, Pill-Navigation, helles/dunkles Design. */
 export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
   const { user, logout } = useAuth();
   const [mehrOffen, setMehrOffen] = useState(false);
-  const theme = (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') || 'dark';
+  /*
+   * Das Design stand vorher nur im DOM: Der Wechsel brauchte `location.reload()`,
+   * weil React die Änderung sonst nicht mitbekam. Jetzt ist es Zustand — der
+   * Wechsel wirkt sofort, ohne die Seite neu zu laden (und ohne offene Dialoge
+   * zu verlieren).
+   */
+  const [theme, setTheme] = useState<'light' | 'dark'>(
+    () => (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') || 'dark',
+  );
 
   function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('eduplanner.theme', next);
-    // Neu zeichnen, damit die Kopfzeile die neue Einstellung kennt
-    navigate(location.hash || '#/files');
-    location.reload();
+    setTheme(next);
   }
 
   const tabs: Array<{ id: Tab; label: string; icon: ReactNode; hash: string; adminOnly?: boolean }> = [
@@ -25,9 +41,11 @@ export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
     { id: 'kalender', label: 'Kalender', icon: <CalendarDays className="h-3.5 w-3.5" />, hash: '#/kalender' },
     { id: 'noten', label: 'Noten', icon: <GraduationCap className="h-3.5 w-3.5" />, hash: '#/noten' },
     { id: 'chat', label: 'Chat', icon: <MessageCircle className="h-3.5 w-3.5" />, hash: '#/chat' },
+    { id: 'berichtsheft', label: 'Berichtsheft', icon: <BookOpen className="h-3.5 w-3.5" />, hash: '#/berichtsheft' },
     { id: 'ablage', label: 'Ablage', icon: <Inbox className="h-3.5 w-3.5" />, hash: '#/ablage' },
     { id: 'search', label: 'Suche', icon: <Search className="h-3.5 w-3.5" />, hash: '#/search' },
     { id: 'trash', label: 'Papierkorb', icon: <Trash2 className="h-3.5 w-3.5" />, hash: '#/trash' },
+    { id: 'einstellungen', label: 'Einstellungen', icon: <Settings className="h-3.5 w-3.5" />, hash: '#/einstellungen' },
     { id: 'users', label: 'Nutzer', icon: <Users className="h-3.5 w-3.5" />, hash: '#/users', adminOnly: true },
   ];
 

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Copy, Link2, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Loader2, Settings, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { PageHead, Shell } from '../components/Shell';
 import { Modal } from '../components/Modal';
+import { navigate } from '../App';
+import { Stundenplan } from './Stundenplan';
 
 type Eintrag = {
   id: string;
@@ -27,6 +29,26 @@ const ARTEN: Array<{ wert: Eintrag['art']; name: string }> = [
 ];
 
 const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+/** Montag der Woche, in der `datum` liegt. */
+function wochenAnfang(datum: Date): Date {
+  const versatz = (datum.getDay() + 6) % 7;
+  return new Date(datum.getFullYear(), datum.getMonth(), datum.getDate() - versatz);
+}
+
+function isoKw(datum: Date): number {
+  const d = new Date(Date.UTC(datum.getFullYear(), datum.getMonth(), datum.getDate()));
+  const tag = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - tag);
+  const jahresStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d.getTime() - jahresStart.getTime()) / 864e5 + 1) / 7);
+}
+
+function wochenTitel(start: Date): string {
+  const ende = new Date(start.getTime() + 6 * 864e5);
+  const monat = ende.toLocaleDateString('de-DE', { month: 'short' });
+  return `KW ${isoKw(start)} · ${start.getDate()}.–${ende.getDate()}. ${monat}`;
+}
 
 function monatsGrenzen(jahr: number, monat: number): { von: Date; bis: Date } {
   return { von: new Date(jahr, monat, 1), bis: new Date(jahr, monat + 1, 0, 23, 59, 59) };
@@ -89,7 +111,10 @@ export function KalenderPage() {
   const [error, setError] = useState<string | null>(null);
   const [formular, setFormular] = useState<Formular | null>(null);
   const [speichert, setSpeichert] = useState(false);
-  const [feedBusy, setFeedBusy] = useState(false);
+  const [ansicht, setAnsicht] = useState<'monat' | 'woche'>('monat');
+  const [wocheStart, setWocheStart] = useState<Date>(() => wochenAnfang(new Date()));
+  const [wocheEintraege, setWocheEintraege] = useState<Eintrag[]>([]);
+  const [wocheLaden, setWocheLaden] = useState(false);
 
   const laden = useCallback(async () => {
     setLoading(true);
@@ -110,6 +135,31 @@ export function KalenderPage() {
   useEffect(() => {
     void laden();
   }, [laden]);
+
+  /* Die Woche lädt ihren eigenen Zeitraum — der Monatsabruf deckt sie nicht ab,
+     wenn die Woche über den Monatswechsel reicht. */
+  useEffect(() => {
+    if (ansicht !== 'woche') return;
+    let abgebrochen = false;
+    setWocheLaden(true);
+    const von = new Date(wocheStart);
+    const bis = new Date(wocheStart.getTime() + 7 * 864e5);
+    api<Antwort>(
+      `/termine?von=${encodeURIComponent(von.toISOString())}&bis=${encodeURIComponent(bis.toISOString())}`,
+    )
+      .then((antwort) => {
+        if (!abgebrochen) setWocheEintraege(antwort.eintraege);
+      })
+      .catch((e) => {
+        if (!abgebrochen) setError(e instanceof Error ? e.message : 'Woche konnte nicht geladen werden.');
+      })
+      .finally(() => {
+        if (!abgebrochen) setWocheLaden(false);
+      });
+    return () => {
+      abgebrochen = true;
+    };
+  }, [ansicht, wocheStart, daten]);
 
   const nachTag = useMemo(() => {
     const map = new Map<string, Eintrag[]>();
@@ -197,30 +247,6 @@ export function KalenderPage() {
     await laden();
   }
 
-  async function feedAnlegen() {
-    setFeedBusy(true);
-    try {
-      const antwort = await api<{ url: string }>('/termine/feed', { body: {} });
-      setDaten((alt) => (alt ? { ...alt, feed: { token: '', url: antwort.url } } : alt));
-      await laden();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Feed konnte nicht angelegt werden.');
-    } finally {
-      setFeedBusy(false);
-    }
-  }
-
-  async function feedNeu() {
-    if (!confirm('Neuen Link erzeugen? Der bisherige Abo-Link wird ungültig.')) return;
-    setFeedBusy(true);
-    try {
-      await api('/termine/feed/neu', { body: {} });
-      await laden();
-    } finally {
-      setFeedBusy(false);
-    }
-  }
-
   const monatName = new Date(jahr, monat, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   const tagTitel = new Date(`${gewaehlt}T12:00:00`).toLocaleDateString('de-DE', {
     weekday: 'long',
@@ -238,7 +264,7 @@ export function KalenderPage() {
             hint={
               daten?.webuntis
                 ? 'Stundenplan live aus WebUntis, dazu eigene Termine, Prüfungen und Berichtshefte.'
-                : 'Eigene Termine, Prüfungen und Berichtshefte. WebUntis ist für diesen Server nicht eingerichtet.'
+                : 'Eigene Termine, Prüfungen und Berichtshefte. Für den Stundenplan in den Einstellungen die Schule verbinden.'
             }
             action={
               <button className="btn btn-primary" onClick={() => setFormular(leeresFormular(new Date(`${gewaehlt}T08:00:00`)))}>
@@ -251,6 +277,45 @@ export function KalenderPage() {
             <p className="mb-3 rounded-xl bg-[var(--danger)]/10 px-3 py-2 text-xs font-medium text-[var(--danger)]">{error}</p>
           )}
 
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <button
+              className={`btn !min-h-9 ${ansicht === 'monat' ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setAnsicht('monat')}
+            >
+              Monat
+            </button>
+            <button
+              className={`btn !min-h-9 ${ansicht === 'woche' ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => {
+                setAnsicht('woche');
+                /* Sonst zeigt die Tagesliste unter dem Raster weiter den alten Tag
+                   (oft ein leeres Wochenende), obwohl oben Unterricht steht. */
+                const tage = Array.from({ length: 7 }, (_, i) =>
+                  new Date(wocheStart.getFullYear(), wocheStart.getMonth(), wocheStart.getDate() + i),
+                );
+                const mitEintrag = tage.find((d) => (nachTag.get(tagSchluessel(d)) ?? []).length > 0);
+                setGewaehlt(tagSchluessel(mitEintrag ?? tage[0]));
+              }}
+            >
+              Woche
+            </button>
+            {ansicht === 'woche' && (
+              <div className="ml-auto flex items-center gap-1">
+                <button className="btn btn-ghost !px-2 !min-h-9" onClick={() => setWocheStart(new Date(wocheStart.getTime() - 7 * 864e5))} title="Vorherige Woche">
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="whitespace-nowrap text-[11.5px] tabular-nums text-muted">{wochenTitel(wocheStart)}</span>
+                <button className="btn btn-ghost !px-2 !min-h-9" onClick={() => setWocheStart(new Date(wocheStart.getTime() + 7 * 864e5))} title="Nächste Woche">
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+                <button className="btn btn-ghost !px-2 !min-h-9" onClick={() => setWocheStart(wochenAnfang(new Date()))} title="Zu dieser Woche">
+                  <CalendarDays className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {ansicht === 'monat' && (
           <div className="card mb-4 p-3">
             <div className="mb-3 flex items-center justify-between gap-2">
               <button className="btn btn-ghost !px-2" onClick={() => blaettern(-1)} title="Vorheriger Monat">
@@ -336,6 +401,26 @@ export function KalenderPage() {
               <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[var(--warn)]" /> eigener Eintrag</span>
             </div>
           </div>
+          )}
+
+          {ansicht === 'woche' && (
+            wocheLaden && !wocheEintraege.length ? (
+              <div className="card mb-4 p-6 text-center text-[12px] text-muted">Woche lädt …</div>
+            ) : (
+              <div className="mb-4">
+                <Stundenplan
+                  tage={Array.from({ length: 7 }, (_, i) => new Date(wocheStart.getFullYear(), wocheStart.getMonth(), wocheStart.getDate() + i))}
+                  eintraege={wocheEintraege}
+                  onTag={(schluessel) => {
+                    const d = new Date(`${schluessel}T12:00:00`);
+                    setGewaehlt(schluessel);
+                    setJahr(d.getFullYear());
+                    setMonat(d.getMonth());
+                  }}
+                />
+              </div>
+            )
+          )}
 
           <div className="mb-4">
             <p className="label">{tagTitel}</p>
@@ -389,42 +474,18 @@ export function KalenderPage() {
             )}
           </div>
 
-          <div className="card p-4">
-            <p className="serif mb-1 flex items-center gap-2 text-[15px]">
-              <Link2 className="h-4 w-4 text-[var(--accent)]" /> Kalender abonnieren
-            </p>
-            <p className="mb-3 text-[11.5px] text-muted">
-              Der Link liefert iCal mit Stundenplan, Prüfungen, Berichtsheften und eigenen Terminen. In Google Kalender:
-              „Weitere Kalender" → „Per URL hinzufügen".
-            </p>
-            {daten?.feed ? (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <input className="input !text-[11px]" readOnly value={daten.feed.url} />
-                  <button
-                    className="btn btn-ghost"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(daten.feed!.url);
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" /> Kopieren
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <a className="btn btn-ghost" href={daten.feed.url} target="_blank" rel="noreferrer">
-                    <RefreshCw className="h-3.5 w-3.5" /> Feed ansehen
-                  </a>
-                  <button className="btn btn-ghost" onClick={() => void feedNeu()} disabled={feedBusy}>
-                    Link erneuern
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button className="btn btn-primary" onClick={() => void feedAnlegen()} disabled={feedBusy}>
-                {feedBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />} Abo-Link erzeugen
-              </button>
-            )}
-          </div>
+          <button
+            className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-[var(--accent)]"
+            onClick={() => navigate('#/einstellungen')}
+          >
+            <Settings className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12.5px] font-medium">Kalender abonnieren, Schule verbinden</span>
+              <span className="block text-[11px] text-muted">
+                Abo-Link für Google Kalender, WebUntis-Zugang und Darstellung liegen in den Einstellungen.
+              </span>
+            </span>
+          </button>
         </div>
       </div>
 

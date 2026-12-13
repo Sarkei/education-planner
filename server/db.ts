@@ -117,6 +117,25 @@ export async function initDb(): Promise<void> {
     );
     create index if not exists termine_user_start_idx on termine(user_id, start);
 
+    /* --- WebUntis-Zugang je Nutzer: Schule, Konto, verschlüsseltes Passwort --- */
+    create table if not exists untis_zugaenge (
+      user_id integer primary key references users(id) on delete cascade,
+      server text not null,
+      schule text not null,
+      schulname text,
+      benutzer text not null,
+      passwort text not null,
+      person_id integer,
+      person_typ integer not null default 5,
+      klasse_id integer,
+      klasse_name text,
+      status text not null default 'ok',
+      letzter_fehler text,
+      geprueft_at timestamptz,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    );
+
     /* --- Noten: Schuljahr → Fach → Einzelnote, System je Schuljahr --- */
     create table if not exists schuljahre (
       id serial primary key,

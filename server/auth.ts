@@ -73,6 +73,21 @@ authRouter.get('/me', requireAuth, async (req: AuthRequest, res) => {
   res.json({ user: rows[0] });
 });
 
+/** Eigener Name ändern — steht im Kopf der App und im Berichtsheft-Export. */
+authRouter.patch('/me', requireAuth, async (req: AuthRequest, res) => {
+  const schema = z.object({ name: z.string().min(2, 'Bitte einen Namen angeben.').max(120) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    fail(res, 400, 'invalid-input', parsed.error.issues[0].message);
+    return;
+  }
+  const { rows } = await pool.query<{ id: number; email: string; name: string; role: string }>(
+    'UPDATE users SET name = $2 WHERE id = $1 RETURNING id, email, name, role',
+    [req.userId, parsed.data.name.trim()],
+  );
+  res.json({ user: rows[0] });
+});
+
 authRouter.post('/password', requireAuth, async (req: AuthRequest, res) => {
   const schema = z.object({ current: z.string().min(1), next: z.string().min(8, 'Mindestens 8 Zeichen.') });
   const parsed = schema.safeParse(req.body);

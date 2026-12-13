@@ -18,6 +18,7 @@ import { ensureDirs } from './storage';
 import { pushRouter, sendePushAnNutzer } from './push-route';
 import { benachrichtige, benachrichtigungsRouter } from './benachrichtigungen';
 import { icalRouter, termineRouter } from './termine';
+import { untisRouter } from './untis';
 import { notenRouter } from './noten';
 import { chatRouter } from './chat';
 
@@ -79,6 +80,7 @@ app.use('/api/uploads', uploadsRouter);
 app.use('/api/drive-import', driveImportRouter);
 app.use('/api/shares', sharesRouter);
 app.use('/api/termine', termineRouter);
+app.use('/api/untis', untisRouter);
 app.use('/api/noten', notenRouter);
 app.use('/api/chat', chatRouter);
 app.use('/api/search', searchRouter);
@@ -146,17 +148,31 @@ const port = Number(process.env.PORT || 3000);
  * Meldung nennt Zahl und ältestes Datum, damit vor dem endgültigen Löschen
  * noch etwas passiert.
  */
-async function educationTick(): Promise<void> {
+type Jetzt = { stunde: number; heute: string; wochentag: number };
+
+function jetztInBerlin(): Jetzt {
   const teile = new Intl.DateTimeFormat('de-DE', {
     hour: '2-digit', year: 'numeric', month: '2-digit', day: '2-digit',
     hour12: false, timeZone: 'Europe/Berlin',
   }).formatToParts(new Date());
   const wert = (t: string) => teile.find((x) => x.type === t)?.value ?? '0';
-  const stunde = Number(wert('hour')) % 24;
   const heute = `${wert('year')}-${wert('month')}-${wert('day')}`;
+  return {
+    stunde: Number(wert('hour')) % 24,
+    heute,
+    wochentag: new Date(`${heute}T12:00:00Z`).getUTCDay(),
+  };
+}
 
-  // Sonntags 18 Uhr: Papierkorb-Rückblick
-  const wochentag = new Date(`${heute}T12:00:00Z`).getUTCDay();
+async function educationTick(): Promise<void> {
+  const jetzt = jetztInBerlin();
+  await papierkorbTick(jetzt);
+  await berichtsheftTick(jetzt);
+}
+
+/** Sonntags 18 Uhr: Papierkorb-Rückblick. */
+async function papierkorbTick(jetzt: Jetzt): Promise<void> {
+  const { heute, stunde, wochentag } = jetzt;
   if (!(wochentag === 0 && stunde >= 17 && stunde <= 20)) return;
 
   try {
@@ -180,6 +196,63 @@ async function educationTick(): Promise<void> {
     }
   } catch (e) {
     console.error('[push] Papierkorb-Erinnerung:', (e as Error).message);
+  }
+}
+
+/**
+ * Sonntags 17 Uhr: offene Berichtsheft-Woche.
+ *
+ * Wer das Berichtsheft schon nutzt (mindestens ein Eintrag), wird an die
+ * laufende Woche erinnert, solange sie leer ist. Wer es nie benutzt, bekommt
+ * keine Meldung — sonst wäre das ein Dauerläuten ohne Nutzen.
+ */
+async function berichtsheftTick(jetzt: Jetzt): Promise<void> {
+  const { heute, stunde, wochentag } = jetzt;
+  if (!(wochentag === 0 && stunde >= 16 && stunde <= 19)) return;
+
+  const tagesDatum = new Date(`${heute}T12:00:00Z`);
+  const versatz = (tagesDatum.getUTCDay() + 6) % 7;
+  const montag = new Date(tagesDatum.getTime() - versatz * 864e5).toISOString().slice(0, 10);
+  const kw = (() => {
+    const d = new Date(Date.UTC(
+      Number(montag.slice(0, 4)),
+      Number(montag.slice(5, 7)) - 1,
+      Number(montag.slice(8, 10)),
+    ));
+    const tag = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - tag);
+    const jahresStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil(((d.getTime() - jahresStart.getTime()) / 864e5 + 1) / 7);
+  })();
+
+  try {
+    const { rows } = await pool.query<{ id: number }>(
+      `SELECT u.id
+         FROM users u
+        WHERE EXISTS (SELECT 1 FROM termine t WHERE t.user_id = u.id AND t.art = 'berichtsheft')
+          AND NOT EXISTS (
+            SELECT 1 FROM termine t
+             WHERE t.user_id = u.id AND t.art = 'berichtsheft'
+               AND (t.start AT TIME ZONE 'Europe/Berlin')::date >= $1::date
+               AND (t.start AT TIME ZONE 'Europe/Berlin')::date < ($1::date + 7)
+          )`,
+      [montag],
+    );
+    const basis = (process.env.PUBLIC_BASE_URL || 'https://education-planner.nas-timgreen.com').replace(/\/+$/, '');
+    for (const z of rows) {
+      await benachrichtige(pool, sendeAn(z.id), z.id, {
+        kategorie: 'erinnerung',
+        ereignis: 'berichtsheft',
+        schluessel: montag,
+        titel: `Berichtsheft KW ${kw} fehlt`,
+        text: 'Die Woche ist noch offen. Zwei Sätze pro Tag reichen.',
+        url: `${basis}/#/berichtsheft`,
+        tag: 'berichtsheft',
+        rhythmus: 'abend',
+      });
+    }
+  } catch (e) {
+    console.error('[push] Berichtsheft-Erinnerung:', (e as Error).message);
   }
 }
 
