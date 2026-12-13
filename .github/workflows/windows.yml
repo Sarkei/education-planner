@@ -1,0 +1,105 @@
+name: Windows-App
+
+# Baut bei jedem Tag v* eine installierbare Windows-App und hängt sie ans
+# Release. Manuell über "Run workflow" ebenfalls möglich (dann nur Artefakt).
+#
+# windows-latest statt Linux: electron-builder kann NSIS auf Linux nur über
+# Wine bauen, ein Windows-Runner hat den Unterbau schon.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Android und Windows legen dasselbe Release an — nacheinander statt parallel.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: desktop
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Version aus dem Tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION=$(node -p "require('../package.json').version")
+          fi
+          npm pkg set version="$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Baue Education $VERSION"
+
+      - name: Abhängigkeiten
+        run: npm install --no-audit --no-fund
+
+      - name: Bauen
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Namen vereinheitlichen
+        id: benennen
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="${{ steps.version.outputs.version }}"
+          setup=$(ls dist/*Setup*.exe 2>/dev/null | head -1 || true)
+          if [ -z "$setup" ]; then
+            echo "::error::Kein Installer gebaut (dist/*Setup*.exe fehlt)."
+            ls -la dist || true
+            exit 1
+          fi
+          mv "$setup" "dist/Education-Setup-$V.exe"
+          portabel=$(ls dist/*.exe | grep -v "Education-Setup-$V.exe" | head -1)
+          mv "$portabel" "dist/Education-Portable-$V.exe"
+          ls -la dist
+          echo "setup=dist/Education-Setup-$V.exe" >> "$GITHUB_OUTPUT"
+          echo "portabel=dist/Education-Portable-$V.exe" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: |
+            desktop/dist/Education-Setup-*.exe
+            desktop/dist/Education-Portable-*.exe
+          if-no-files-found: error
+
+      - name: Ans Release hängen
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/dist/Education-Setup-*.exe
+            desktop/dist/Education-Portable-*.exe
+
+      - name: Zusammenfassung
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Windows-App"
+            echo ""
+            echo "Version: \`${{ steps.version.outputs.version }}\`"
+            echo ""
+            echo "- Installer: \`Education-Setup-${{ steps.version.outputs.version }}.exe\`"
+            echo "- Ohne Installation: \`Education-Portable-${{ steps.version.outputs.version }}.exe\`"
+            echo ""
+            echo "Die App lädt education.nas-timgreen.com in eigenem Fenster."
+          } >> "$GITHUB_STEP_SUMMARY"
