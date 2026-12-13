@@ -132,7 +132,7 @@ function berlinOffsetMinuten(utcMs: number): number {
 }
 
 /** Ortszeit Berlin → ISO-Zeitstempel (UTC). */
-function berlinIso(datum: string, hhmm: number): string {
+export function berlinIso(datum: string, hhmm: number): string {
   const [jahr, monat, tag] = datum.split('-').map(Number);
   const stunde = Math.floor(hhmm / 100);
   const minute = hhmm % 100;

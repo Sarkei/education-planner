@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [2.0.1] — 13.12.2026
+
+### Hinzugefügt
+- Der Assistent kann Noten und Kalendertermine lesen, eintragen und löschen
+  (Werkzeuge `noten` und `termine`), passend zu den neuen Bereichen.
+
+
 ## [2.0.0] — 13.12.2026
 
 ### Hinzugefügt

@@ -17,6 +17,7 @@ import { absolute, saveVersion, writeAtomic, TRASH_ROOT } from './storage';
 import { lesePdf, schreibePdf, leseZeichnungen, rendereSeite, leseFormularfelder, leseTabellen, leseKaestchen } from './pdfkit';
 import { mimeFor, emptyFileFor } from './templates';
 import { extractText } from './extract';
+import { berlinIso } from './termine';
 
 type Provider = { name: string; apiKey: string; baseUrl: string; model: string };
 
@@ -1101,7 +1102,159 @@ async function toolSammel(args: Record<string, unknown>, ctx: Kontext): Promise<
 }
 
 
+
+/** Werkzeug: Noten zeigen, eintragen oder löschen. */
+async function toolNoten(args: Record<string, unknown>, ctx: Kontext): Promise<string> {
+  const aktion = String(args.aktion ?? 'zeigen');
+
+  if (aktion === 'zeigen') {
+    const { rows } = await pool.query<{
+      jahr: string;
+      system: string;
+      fach: string | null;
+      titel: string | null;
+      wert: number | null;
+      gewicht: number | null;
+    }>(
+      `SELECT j.name AS jahr, j.system, f.name AS fach, n.titel, n.wert::float8 AS wert, n.gewicht::float8 AS gewicht
+         FROM schuljahre j
+         LEFT JOIN faecher f ON f.schuljahr_id = j.id
+         LEFT JOIN noten n ON n.fach_id = f.id
+        WHERE j.user_id = $1
+        ORDER BY j.id DESC, f.position, n.datum NULLS LAST`,
+      [ctx.userId],
+    );
+    if (!rows.length) return 'Noch kein Schuljahr und keine Note eingetragen.';
+    const nachJahr = new Map<string, string[]>();
+    for (const r of rows) {
+      const liste = nachJahr.get(`${r.jahr} (${r.system === 'punkte' ? 'Punkte' : 'Noten'})`) ?? [];
+      if (!r.fach) continue;
+      const note = r.titel
+        ? `  ${r.titel}: ${r.wert}${r.system === 'punkte' ? ' P' : ''}${Number(r.gewicht) !== 1 ? ` (×${r.gewicht})` : ''}`
+        : null;
+      if (!liste.includes(`- ${r.fach}`)) liste.push(`- ${r.fach}`);
+      if (note) liste.push(note);
+      nachJahr.set(`${r.jahr} (${r.system === 'punkte' ? 'Punkte' : 'Noten'})`, liste);
+    }
+    return [...nachJahr.entries()].map(([jahr, liste]) => `${jahr}\n${liste.join('\n')}`).join('\n\n');
+  }
+
+  if (aktion === 'eintragen') {
+    const fachName = String(args.fach ?? '').trim();
+    const titel = String(args.titel ?? '').trim();
+    const wert = Number(args.wert);
+    if (!fachName || !titel || Number.isNaN(wert)) return 'Fach, Titel und Wert werden gebraucht.';
+    const fach = await pool.query<{ id: number; system: string }>(
+      `SELECT f.id, j.system FROM faecher f JOIN schuljahre j ON j.id = f.schuljahr_id
+        WHERE j.user_id = $1 AND lower(f.name) = lower($2) ORDER BY j.id DESC LIMIT 1`,
+      [ctx.userId, fachName],
+    );
+    if (!fach.rows[0]) return `Kein Fach „${fachName}“ gefunden.`;
+    const system = fach.rows[0].system === 'punkte' ? 'punkte' : 'noten';
+    const grenze = system === 'punkte' ? 15 : 6;
+    if (wert < 0 || wert > grenze) return `Wert muss zwischen 0 und ${grenze} liegen.`;
+    await pool.query(
+      `INSERT INTO noten (fach_id, titel, art, wert, gewicht, datum) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [fach.rows[0].id, titel, String(args.art ?? 'sonstig'), wert, Number(args.gewicht ?? 1), args.datum ?? null],
+    );
+    return `Note „${titel}“ mit ${wert} in ${fachName} eingetragen.`;
+  }
+
+  if (aktion === 'loeschen') {
+    const titel = String(args.titel ?? '').trim();
+    if (!titel) return 'Welche Note soll gelöscht werden?';
+    const { rowCount } = await pool.query(
+      `DELETE FROM noten n USING faecher f, schuljahre j
+        WHERE n.fach_id = f.id AND f.schuljahr_id = j.id AND j.user_id = $1 AND lower(n.titel) = lower($2)`,
+      [ctx.userId, titel],
+    );
+    return rowCount ? `Note „${titel}“ gelöscht.` : `Keine Note „${titel}“ gefunden.`;
+  }
+
+  return 'Aktion muss zeigen, eintragen oder loeschen sein.';
+}
+
+/** Werkzeug: Kalendertermeine zeigen, eintragen oder löschen. */
+async function toolTermine(args: Record<string, unknown>, ctx: Kontext): Promise<string> {
+  const aktion = String(args.aktion ?? 'zeigen');
+  const zeigen = async () => {
+    const { rows } = await pool.query<{
+      id: string;
+      titel: string;
+      art: string;
+      fach: string | null;
+      ort: string | null;
+      start: string;
+      ende: string | null;
+    }>(
+      `SELECT id, titel, art, fach, ort, start, ende FROM termine
+        WHERE user_id = $1 AND start >= now() - interval '1 day'
+        ORDER BY start LIMIT 40`,
+      [ctx.userId],
+    );
+    if (!rows.length) return 'Keine kommenden Termine eingetragen.';
+    return rows
+      .map((r) => {
+        const zeit = new Date(r.start).toLocaleString('de-DE', {
+          timeZone: 'Europe/Berlin',
+          weekday: 'short',
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        return `${zeit} · ${r.art}: ${r.titel}${r.fach ? ` (${r.fach})` : ''}${r.ort ? ` in ${r.ort}` : ''}`;
+      })
+      .join('\n');
+  };
+
+  if (aktion === 'zeigen') return zeigen();
+
+  if (aktion === 'eintragen') {
+    const titel = String(args.titel ?? '').trim();
+    const datum = String(args.datum ?? '').trim();
+    if (!titel || !/^\d{4}-\d{2}-\d{2}$/.test(datum)) {
+      return 'Titel und Datum (JJJJ-MM-TT) werden gebraucht.';
+    }
+    const zeitRoh = String(args.uhrzeit ?? '08:00').replace(':', '');
+    const zeit = Number(zeitRoh);
+    if (Number.isNaN(zeit)) return 'Uhrzeit bitte als HH:MM angeben.';
+    const dauer = Number(args.dauer_minuten ?? 45);
+    const start = berlinIso(datum, zeit);
+    const ende = new Date(new Date(start).getTime() + dauer * 60_000).toISOString();
+    await pool.query(
+      `INSERT INTO termine (id, user_id, titel, art, fach, ort, notiz, start, ende, ganztaegig)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false)`,
+      [
+        crypto.randomUUID(),
+        ctx.userId,
+        titel,
+        String(args.art ?? 'termin'),
+        args.fach ? String(args.fach) : null,
+        args.ort ? String(args.ort) : null,
+        args.notiz ? String(args.notiz) : null,
+        start,
+        ende,
+      ],
+    );
+    return `„${titel}“ am ${datum} um ${String(args.uhrzeit ?? '08:00')} eingetragen.`;
+  }
+
+  if (aktion === 'loeschen') {
+    const titel = String(args.titel ?? '').trim();
+    if (!titel) return 'Welcher Termin soll gelöscht werden?';
+    const { rowCount } = await pool.query(
+      'DELETE FROM termine WHERE user_id = $1 AND lower(titel) = lower($2)',
+      [ctx.userId, titel],
+    );
+    return rowCount ? `„${titel}“ gelöscht.` : `Kein Termin „${titel}“ gefunden.`;
+  }
+
+  return 'Aktion muss zeigen, eintragen oder loeschen sein.';
+}
+
 // ─────────────────────────── Werkzeugkatalog ───────────────────────────
+
 
 type WerkzeugDef = {
   name: string;
@@ -1111,6 +1264,46 @@ type WerkzeugDef = {
 };
 
 export const WERKZEUGE: WerkzeugDef[] = [
+  {
+    name: 'noten',
+    beschreibung:
+      'Zeigt Schuljahre, Fächer und Noten oder trägt eine Note ein bzw. löscht sie. Aktion zeigen | eintragen | loeschen.',
+    parameter: {
+      type: 'object',
+      properties: {
+        aktion: { type: 'string', enum: ['zeigen', 'eintragen', 'loeschen'] },
+        fach: { type: 'string', description: 'Fachname (bei eintragen)' },
+        titel: { type: 'string', description: 'Bezeichnung der Note bzw. des Termins' },
+        wert: { type: 'number', description: 'Note oder Punkte' },
+        art: { type: 'string', description: 'z. B. Klausur, Test, mündlich' },
+        gewicht: { type: 'number', description: 'Gewichtung, Standard 1' },
+        datum: { type: 'string', description: 'JJJJ-MM-TT' },
+      },
+      required: ['aktion'],
+    },
+    ausfuehren: toolNoten,
+  },
+  {
+    name: 'termine',
+    beschreibung:
+      'Zeigt kommende Kalendertermine oder trägt einen Termin ein bzw. löscht ihn. Aktion zeigen | eintragen | loeschen. Für Prüfungen art=pruefung.',
+    parameter: {
+      type: 'object',
+      properties: {
+        aktion: { type: 'string', enum: ['zeigen', 'eintragen', 'loeschen'] },
+        titel: { type: 'string' },
+        datum: { type: 'string', description: 'JJJJ-MM-TT' },
+        uhrzeit: { type: 'string', description: 'HH:MM, Standard 08:00' },
+        dauer_minuten: { type: 'number', description: 'Standard 45' },
+        art: { type: 'string', enum: ['termin', 'pruefung', 'berichtsheft'] },
+        fach: { type: 'string' },
+        ort: { type: 'string' },
+        notiz: { type: 'string' },
+      },
+      required: ['aktion'],
+    },
+    ausfuehren: toolTermine,
+  },
   {
     name: 'dokument_anlegen',
     beschreibung:
