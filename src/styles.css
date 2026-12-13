@@ -1016,20 +1016,26 @@ body {
 
 /* --- Untere Leiste am Handy ------------------------------------------- */
 /*
- * Die Hauptnavigation liegt mobil unten in der Daumen-Zone. Ab 768 px
- * übernimmt wieder die Kopfzeile, die Leiste verschwindet dann.
+ * Schwebende Pille wie in Fitness, Meal und Eishockey: 12 px Abstand zum
+ * Rand, deckende Fläche mit 1-px-Kante und weichem Schatten, der aktive
+ * Bereich liegt als weiche Fläche auf der ganzen Zelle.
+ * Ab 768 px übernimmt wieder die Kopfzeile, die Leiste verschwindet dann.
  * Bei mehr als fünf Zielen klappt der letzte Punkt „Mehr" die übrigen
  * nach oben auf.
  */
 .app-tabbar {
   position: fixed;
-  inset-inline: 0;
-  bottom: 0;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: 45;
-  padding: 0 6px env(safe-area-inset-bottom, 0px);
+  padding: 6px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
-  border-top: 1px solid var(--line);
-  transform: translateZ(0);
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 0.10),
+    0 26px 52px -30px rgb(0 0 0 / 0.55);
 }
 
 @media (min-width: 768px) {
@@ -1039,7 +1045,8 @@ body {
 .app-tabbar__row {
   display: flex;
   align-items: stretch;
-  height: var(--tabbar-hoehe, 58px);
+  gap: 2px;
+  height: 52px;
 }
 
 .app-tabbar__item {
@@ -1049,26 +1056,27 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   padding: 6px 2px;
   border: 0;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--muted);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .app-tabbar__icon {
   position: relative;
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 26px;
+  height: 24px;
   border-radius: var(--radius-pill);
-  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .app-tabbar__icon svg {
@@ -1076,11 +1084,12 @@ body {
   height: 20px;
 }
 
-.app-tabbar__item.is-active { color: var(--accent); }
+.app-tabbar__item.is-active {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent-ink);
+}
 
-.app-tabbar__item.is-active .app-tabbar__icon { background: var(--accent-soft); }
-
-.app-tabbar__item:active .app-tabbar__icon { background: var(--surface-3); }
+.app-tabbar__item:active { background: var(--surface-3); }
 
 .app-tabbar__text {
   line-height: 1;
@@ -1092,15 +1101,17 @@ body {
 
 .app-tabbar__mehr {
   position: absolute;
-  inset-inline: 8px;
+  inset-inline: -6px;
   bottom: calc(100% + 8px);
   display: grid;
   gap: 2px;
   padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
   background: var(--surface);
-  box-shadow: 0 18px 44px -20px rgb(0 0 0 / 0.5);
+  box-shadow:
+    0 22px 48px -22px rgb(0 0 0 / 0.6),
+    0 2px 10px rgb(0 0 0 / 0.2);
 }
 
 .app-tabbar__mehr button {
@@ -1126,10 +1137,10 @@ body {
 @media (max-width: 767px) {
   .app-mobile-nav { display: none; }
   .app-inhalt {
-    padding-bottom: calc(var(--tabbar-hoehe, 58px) + env(safe-area-inset-bottom, 0px) + 20px);
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px) + 20px);
   }
   .app-footer {
-    margin-bottom: calc(var(--tabbar-hoehe, 58px) + env(safe-area-inset-bottom, 0px));
+    margin-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
 }
 

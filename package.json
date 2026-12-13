@@ -1,7 +1,7 @@
 {
   "name": "education-planner",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.0.7",
   "type": "module",
   "scripts": {
     "dev": "tsx watch server/index.ts",

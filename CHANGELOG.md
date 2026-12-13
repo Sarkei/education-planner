@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [1.0.7] — 13.12.2026
+
+### Geändert
+- Untere Leiste am Handy auf die schwebende Pille umgestellt (12 px Randabstand,
+  Glasfläche, 1-px-Kante, weicher Schatten, aktiver Bereich als weiche Fläche über die
+  ganze Zelle) — dasselbe Bild wie in Fitness, Meal und Eishockey. Der Inhalt bekommt
+  entsprechend mehr Fußraum, die Fußzeile endet weiter über der Leiste.
+
 ## [1.0.5] — 13.12.2026
 
 ### Behoben
