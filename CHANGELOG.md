@@ -14,6 +14,10 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
   ganze Zelle) — dasselbe Bild wie in Fitness, Meal und Eishockey. Der Inhalt bekommt
   entsprechend mehr Fußraum, die Fußzeile endet weiter über der Leiste.
 
+### Hinzugefügt
+- **Windows-App:** Installer und Portable-EXE werden jetzt bei jedem Tag gebaut und ans
+  Release gehängt (`Education-…`). Vorher gab es nur die APK.
+
 ## [1.0.5] — 13.12.2026
 
 ### Behoben
