@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [2.1.2] — 13.12.2026
+
+### Behoben
+- Berichtsheft-Wochen erschienen im Stundenplanraster als Block um 08:00. Sie sind keine
+  Unterrichtsstunden und stehen jetzt nur in Kalender, Tagesagenda und eigener Seite.
+
 ## [2.1.1] — 13.12.2026
 
 ### Hinzugefügt

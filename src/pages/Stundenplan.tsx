@@ -47,9 +47,14 @@ export function Stundenplan({
   eintraege: Eintrag[];
   onTag: (schluessel: string) => void;
 }) {
+  /* Berichtsheft-Wochen sind keine Unterrichtsstunden — im Raster hätten sie
+     einen Platz um 08:00, den es so nicht gibt. Sie stehen in Kalender und
+     eigener Seite. */
+  const stunden = useMemo(() => eintraege.filter((e) => e.art !== 'berichtsheft'), [eintraege]);
+
   const nachTag = useMemo(() => {
     const map = new Map<string, Eintrag[]>();
-    for (const eintrag of eintraege) {
+    for (const eintrag of stunden) {
       const schluessel = tagSchluessel(eintrag.start);
       const liste = map.get(schluessel) ?? [];
       liste.push(eintrag);
@@ -57,7 +62,7 @@ export function Stundenplan({
     }
     for (const liste of map.values()) liste.sort((a, b) => a.start.localeCompare(b.start));
     return map;
-  }, [eintraege]);
+  }, [stunden]);
 
   const spalten = useMemo(() => {
     const belegt = tage.map((tag, i) => ({ tag, i, anzahl: (nachTag.get(tagSchluessel(tag)) ?? []).length }));
@@ -69,17 +74,17 @@ export function Stundenplan({
   /** Zeilen sind die tatsächlichen Beginnzeiten der Woche — keine erfundenen Klingelzeiten. */
   const zeiten = useMemo(() => {
     const menge = new Set<string>();
-    for (const eintrag of eintraege) {
+    for (const eintrag of stunden) {
       if (eintrag.ganztaegig) continue;
       menge.add(zeit(eintrag.start));
     }
     return [...menge].sort();
-  }, [eintraege]);
+  }, [stunden]);
 
-  const ganztags = eintraege.filter((e) => e.ganztaegig);
+  const ganztags = stunden.filter((e) => e.ganztaegig);
   const heute = tagSchluessel(new Date());
 
-  if (!eintraege.length) {
+  if (!stunden.length) {
     return (
       <div className="card px-4 py-10 text-center text-[12px] text-muted">
         Keine Stunden in dieser Woche. Sobald WebUntis verbunden ist, steht hier der Plan.
