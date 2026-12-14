@@ -6,6 +6,7 @@
   "faelle": [
     { "name": "dateien-desktop-hell", "pfad": "/#/files", "mobil": false, "schema": "light" },
     { "name": "dateien-mobil-dunkel", "pfad": "/#/files", "mobil": true, "schema": "dark" },
-    { "name": "suche-desktop-dunkel", "pfad": "/#/search", "mobil": false, "schema": "dark" }
+    { "name": "noten-desktop-hell", "pfad": "/#/noten", "mobil": false, "schema": "light" },
+    { "name": "kalender-desktop-dunkel", "pfad": "/#/kalender", "mobil": false, "schema": "dark" }
   ]
 }

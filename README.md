@@ -12,9 +12,11 @@ Berufsschule heißt: Arbeitsblätter, Präsentationen, Skripte, Hausaufgaben —
 Mails und USB-Sticks. Dieses Werkzeug gibt ihnen einen Ort mit Baum, Suche und Papierkorb, öffnet
 Word-, Excel- und PowerPoint-Dateien direkt im Browser und hält Versionen fest.
 
-| Am Handy | Suche (dunkel) |
+| Am Handy | Noten |
 | --- | --- |
-| ![Dateien am Handy](docs/bilder/dateien-mobil-dunkel.png) | ![Suche](docs/bilder/suche-desktop-dunkel.png) |
+| ![Dateien am Handy](docs/bilder/dateien-mobil-dunkel.png) | ![Noten](docs/bilder/noten-desktop-hell.png) |
+
+![Kalender im dunklen Design](docs/bilder/kalender-desktop-dunkel.png)
 
 ## Funktionen
 
