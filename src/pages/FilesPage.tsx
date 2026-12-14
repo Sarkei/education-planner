@@ -507,36 +507,38 @@ export function FilesPage() {
   const treeBlock = (
     <>
       {/*
-       * Vier Aktionen in einer Reihe, jede mit eigener Beschriftung.
+       * Vier Aktionen im 2×2-Raster, jede mit Tätigkeit und Gegenstand in der
+       * Beschriftung (seit 3.0.3).
        *
-       * Vorher standen zwei Knopfpaare untereinander, beide mit „Ordner" und
-       * „Datei(en)" beschriftet — einmal zum Anlegen, einmal zum Hochladen. Man
-       * konnte sie nicht auseinanderhalten. Jetzt steht in der Beschriftung, was
-       * passiert; das Plus- bzw. Pfeil-Symbol macht es zusätzlich klar.
+       * Bis 3.0.2: ein Vorrang-Knopf „Neuer Ordner" über einer Dreierreihe
+       * „Datei · Upload · Ordner" — drei Knöpfe ohne Verb, man musste raten, ob
+       * angelegt oder hochgeladen wird. Jetzt: Datei erstellen | Datei
+       * hochladen, darunter Ordner erstellen | Ordner hochladen. Reihenfolge
+       * nach Tim: links das Anlegen, rechts das Hochladen.
+       *
+       * Die Leiste ist `flex: none`, damit sie beim Scrollen stehen bleibt.
        */}
-      <div className="mb-2 grid gap-1.5">
-        <button className="btn btn-primary btn--voll" onClick={() => setNewFolderOpen(true)} title="Neuer Ordner">
-          <FolderPlus /> Neuer Ordner
+      <div className="baum-aktionen">
+        <button
+          className="btn"
+          onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
+          title="Neue Datei anlegen — Word, Excel, PowerPoint oder Text"
+        >
+          <FilePlus /> Datei erstellen
         </button>
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            className="btn !px-1.5 text-[11.5px]"
-            onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
-            title="Neue Datei (Word, Excel, PowerPoint, Text)"
-          >
-            <FilePlus /> Datei
-          </button>
-          <button className="btn !px-1.5 text-[11.5px]" onClick={() => fileInput.current?.click()} title="Dateien hochladen">
-            <Upload /> Upload
-          </button>
-          <button
-            className="btn !px-1.5 text-[11.5px]"
-            onClick={() => setOrdnerUpload(true)}
-            title="Ganzen Ordner hochladen — vom Rechner oder aus Google Drive"
-          >
-            <FolderUp /> Ordner
-          </button>
-        </div>
+        <button className="btn" onClick={() => fileInput.current?.click()} title="Dateien vom Rechner hochladen">
+          <Upload /> Datei hochladen
+        </button>
+        <button className="btn" onClick={() => setNewFolderOpen(true)} title="Neuen Ordner anlegen">
+          <FolderPlus /> Ordner erstellen
+        </button>
+        <button
+          className="btn"
+          onClick={() => setOrdnerUpload(true)}
+          title="Ganzen Ordner hochladen — vom Rechner oder aus Google Drive"
+        >
+          <FolderUp /> Ordner hochladen
+        </button>
       </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-auto">
         <p className="label mt-2">Meine Dateien</p>
@@ -575,20 +577,29 @@ export function FilesPage() {
 
   return (
     <Shell tab="files">
-      <div className="flex h-full">
-        {/* Baum: feste Spalte auf großen Bildschirmen, Ausklapper auf dem Handy */}
+      <div className="flex h-full min-h-0 overflow-hidden">
+        {/*
+         * Baum: feste Spalte auf großen Bildschirmen, Ausklapper auf dem Handy.
+         *
+         * `min-h-0 overflow-hidden` macht die Spalte zur geschlossenen Säule: nur
+         * das Baumfeld darin scrollt, Knopfleiste und Überschrift bleiben stehen
+         * (seit 3.0.3). 18 statt 17 rem, damit „Datei hochladen" und „Ordner
+         * hochladen" in einer Zeile Platz haben.
+         */}
         {sidebarOpen && (
-          <aside className="hidden w-[17rem] shrink-0 flex-col border-r border-[var(--line)] p-3 md:flex">
-            <p className="mb-2 px-1 text-[13px] font-semibold">Dateibaum</p>
+          <aside className="hidden w-[18rem] min-h-0 shrink-0 flex-col overflow-hidden border-r border-[var(--line)] p-3 md:flex">
+            <p className="mb-2 shrink-0 px-1 text-[13px] font-semibold">Dateibaum</p>
             {treeBlock}
           </aside>
         )}
 
         {drawerOpen && (
-          <div className="fixed inset-0 z-40 md:hidden">
+          /* z-60: über der unteren Leiste (z-50), sonst verdecken die fünf Ziele
+             die letzten Baumzeilen; unter Blatt (80) und Dialog (70). */
+          <div className="fixed inset-0 z-[60] md:hidden">
             <div className="absolute inset-0 bg-black/50" onClick={() => setDrawerOpen(false)} />
-            <aside className="absolute inset-y-0 left-0 flex w-[19rem] max-w-[85vw] flex-col border-r border-[var(--line)] bg-[var(--bg)] p-3">
-              <div className="mb-2 flex items-center justify-between">
+            <aside className="absolute inset-y-0 left-0 flex min-h-0 w-[19rem] max-w-[85vw] flex-col overflow-hidden border-r border-[var(--line)] bg-[var(--bg)] p-3">
+              <div className="mb-2 flex shrink-0 items-center justify-between">
                 <p className="serif text-[15px]">Dateien</p>
                 <button className="btn btn-ghost !px-2 !py-1" onClick={() => setDrawerOpen(false)} title="Baum schließen">
                   <PanelLeftClose className="h-4 w-4" />
@@ -600,7 +611,7 @@ export function FilesPage() {
         )}
 
         <main
-          className={`flex min-w-0 flex-1 flex-col ${dragging ? 'bg-[var(--accent-soft)]' : ''}`}
+          className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${dragging ? 'bg-[var(--accent-soft)]' : ''}`}
           onDragOver={(e) => {
             if (e.dataTransfer.types.includes('Files')) {
               e.preventDefault();
@@ -975,22 +986,11 @@ export function FilesPage() {
                 className="sheet__punkt"
                 onClick={() => {
                   setAktionenOffen(false);
-                  setNewFolderOpen(true);
-                }}
-              >
-                <FolderPlus />
-                <span>Neuer Ordner</span>
-              </button>
-              <button
-                type="button"
-                className="sheet__punkt"
-                onClick={() => {
-                  setAktionenOffen(false);
                   setFileDialog({ parentId: folderForNew, parentName: currentTitle });
                 }}
               >
                 <FilePlus />
-                <span>Neue Datei (Word, Excel, PowerPoint, Text)</span>
+                <span>Datei erstellen</span>
               </button>
               <button
                 type="button"
@@ -1001,7 +1001,18 @@ export function FilesPage() {
                 }}
               >
                 <Upload />
-                <span>Dateien hochladen</span>
+                <span>Datei hochladen</span>
+              </button>
+              <button
+                type="button"
+                className="sheet__punkt"
+                onClick={() => {
+                  setAktionenOffen(false);
+                  setNewFolderOpen(true);
+                }}
+              >
+                <FolderPlus />
+                <span>Ordner erstellen</span>
               </button>
               <button
                 type="button"
@@ -1012,7 +1023,7 @@ export function FilesPage() {
                 }}
               >
                 <FolderUp />
-                <span>Ganzen Ordner hochladen</span>
+                <span>Ordner hochladen</span>
               </button>
             </div>
           </div>

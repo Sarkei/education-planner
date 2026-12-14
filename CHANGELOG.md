@@ -6,6 +6,22 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.0.3] — 14.12.2026
+
+### Behoben
+- Scrollen im Dateibaum zog die ganze Ansicht mit: Der Rahmen (`.app`, `.haupt`) wuchs mit dem
+  Inhalt (`min-height: 100dvh`), deshalb bekam der Baum keinen eigenen Scrollbereich. Jetzt hat
+  die App feste Fensterhöhe; es scrollt nur noch der Baum bzw. die Dateiliste, Kopfzeile und
+  Aktionsknöpfe bleiben stehen. Gilt auch für den Baum im Handy-Ausklapper.
+
+### Geändert
+- Vier Aktionen über dem Baum als 2×2-Raster mit vollständigen Beschriftungen: Datei erstellen |
+  Datei hochladen, darunter Ordner erstellen | Ordner hochladen. Vorher standen dort ein
+  Vorrang-Knopf „Neuer Ordner" und eine Dreierreihe „Datei · Upload · Ordner", bei der nicht
+  erkennbar war, ob angelegt oder hochgeladen wird. Baumspalte 18 statt 17 rem, damit beide
+  Beschriftungen in eine Zeile passen.
+- Das Blatt „Neu" am Handy trägt dieselben vier Beschriftungen in derselben Reihenfolge.
+
 ## [3.0.2] — 14.12.2026
 
 ### Geändert
