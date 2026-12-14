@@ -204,7 +204,7 @@ export function NotenPage() {
 
               {jahr && (
                 <>
-                  <div className="mb-4 grid gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:items-stretch">
+                  <div className="mb-4 grid grid-cols-3 gap-2 sm:items-stretch">
                     <div className="kpi">
                       <p className="kpi__wert kpi__wert--akzent">{schnittAnzeigen(jahr.schnitt)}</p>
                       <p className="kpi__label">Schnitt {jahr.name}</p>
@@ -218,7 +218,7 @@ export function NotenPage() {
                       <p className="kpi__label">Einzelnoten</p>
                     </div>
                     <button
-                      className="iconbtn iconbtn--rand self-start"
+                      className="iconbtn iconbtn--rand col-span-3 justify-self-end sm:col-span-1 sm:self-start"
                       onClick={() => void jahrLoeschen(jahr.id)}
                       title="Schuljahr löschen"
                       aria-label="Schuljahr löschen"

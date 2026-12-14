@@ -1649,3 +1649,17 @@ a.liste__zeile:hover {
 .fach__kopf {
   background: var(--surface-2);
 }
+
+@media (max-width: 639px) {
+  .kpi {
+    padding: 10px 12px;
+  }
+
+  .kpi__wert {
+    font-size: 1.25rem;
+  }
+
+  .kpi__label {
+    font-size: 11px;
+  }
+}

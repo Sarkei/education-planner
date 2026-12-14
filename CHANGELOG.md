@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.0.1] — 14.12.2026
+
+### Behoben
+- Noten am Handy: Schnitt, Fächer und Einzelnoten standen untereinander in drei hohen Karten.
+  Sie stehen jetzt in einer Reihe, der Papierkorb fürs Schuljahr darunter rechts.
+- Suche und Einstellungen laufen auf schmaler Spalte statt über die ganze Fensterbreite.
+
 ## [3.0.0] — 14.12.2026
 
 Kompletter UI/UX-Umbau („Kladde"). Gleiche Daten, gleiche API, neue Oberfläche — die
