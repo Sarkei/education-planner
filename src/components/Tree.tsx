@@ -70,7 +70,7 @@ export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, on
             {node.kind === 'folder' ? (
               <button
                 type="button"
-                className="flex h-10 w-8 shrink-0 items-center justify-center rounded hover:bg-[var(--accent-soft)]"
+                className="flex h-11 w-8 shrink-0 items-center justify-center rounded hover:bg-[var(--surface-2)]"
                 title={isOpen ? 'Zuklappen' : 'Aufklappen'}
                 aria-label={isOpen ? 'Zuklappen' : 'Aufklappen'}
                 onClick={(e) => {

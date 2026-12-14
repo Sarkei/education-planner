@@ -202,7 +202,8 @@ export function BenachrichtigungenPage() {
 
   return (
     <Shell tab="files">
-      <div className="mx-auto max-w-3xl overflow-y-auto px-4 py-6">
+      <div className="seite scroll-thin">
+        <div className="seite__innen">
         <PageHead title="Benachrichtigungen" hint={`Für ${user?.name ?? 'dein Konto'}`} eyebrow="Konto" />
 
         <div className="mt-5 flex flex-col gap-4">
@@ -321,6 +322,7 @@ export function BenachrichtigungenPage() {
               </div>
             </section>
           )}
+        </div>
         </div>
       </div>
     </Shell>

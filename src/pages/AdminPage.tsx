@@ -81,8 +81,8 @@ export function AdminPage() {
 
   return (
     <Shell tab="users">
-      <div className="scroll-thin h-full overflow-auto p-4">
-        <div className="mx-auto max-w-5xl">
+      <div className="seite scroll-thin">
+        <div className="seite__innen">
           <PageHead eyebrow="Zugänge" title="Nutzer" hint="Jeder bekommt ein eigenes Konto und sieht nur eigene Dateien plus Freigaben." />
 
           <div className="grid gap-4 lg:grid-cols-[1fr_360px] lg:items-start">

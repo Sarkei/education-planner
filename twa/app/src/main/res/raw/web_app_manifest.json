@@ -1,1 +1,1 @@
-{"name": "Education", "short_name": "Bildung", "start_url": "/", "scope": "/", "display": "standalone", "orientation": "portrait", "background_color": "#0e1116", "theme_color": "#0e1116", "lang": "de"}
+{"name": "Education Planner", "short_name": "Education", "start_url": "/", "scope": "/", "display": "standalone", "orientation": "portrait", "background_color": "#F9F9FC", "theme_color": "#F9F9FC", "lang": "de"}

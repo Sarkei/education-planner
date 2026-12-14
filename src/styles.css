@@ -1,496 +1,133 @@
-/* === FARBEN AUS DEM KIT (knowledge/design-system/kit) === */
-@import './design/farben.css';
-/* Farben kommen ab hier aus knowledge/design-system/kit/paletten.json.
-   Das Gerüst (geruest.css) bleibt bewusst draußen — diese App hat eigene Komponenten. */
-
 @import 'tailwindcss';
-
-/* Typografie und die beiden Zusatzflächen. Die Farben selbst kommen aus
-   design/farben.css (kit/paletten.json) — hier keine festen Werte mehr,
-   sonst schleicht sich ein fremder Farbstich ein. */
-:root {
-  /* zweite Fläche (Formulare, Pill-Leiste, Vorschau) — neutral, kein Grünstich */
-  --bg-soft: var(--surface-2);
-  --card-2: var(--surface-3);
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-}
-
-[data-theme='light'] {
-  --bg-soft: var(--surface-2);
-  --card-2: var(--surface-3);
-}
-
-html,
-body,
-#root {
-  height: 100%;
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-.serif {
-  font-family: var(--serif);
-  letter-spacing: -0.01em;
-}
-
-.card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-}
-
-.card-soft {
-  background: var(--card-2);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-
-.label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.input {
-  width: 100%;
-  border-radius: 11px;
-  border: 1px solid var(--line);
-  background: var(--bg-soft);
-  color: var(--text);
-  padding: 9px 12px;
-  font-size: 14px;
-  outline: none;
-}
-
-.input::placeholder {
-  color: var(--muted);
-}
-
-.input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 11px;
-  min-height: 42px;
-  padding: 0 15px;
-  font-size: 13px;
-  font-weight: 600;
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
-  white-space: nowrap;
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-primary {
-  background: var(--accent);
-  /* --on-accent ist die Schriftfarbe, die auf dem Akzent den WCAG-Kontrast hält
-     (accent-ink waere 2,19:1 — zu wenig). */
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.btn-ghost {
-  background: transparent;
-  border-color: var(--line);
-  color: var(--text);
-}
-
-.btn-ghost:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-.pill-nav {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 9px;
-  /* 6px-Padding ergab 30px Hoehe — zu klein fuer den Daumen. */
-  min-height: 40px;
-  padding: 0 13px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-  border: 1px solid transparent;
-  background: transparent;
-}
-
-.pill:hover {
-  color: var(--text);
-}
-
-.pill.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.tree-row {
-  border-radius: 9px;
-  padding: 5px 8px;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  color: var(--text);
-  border: 1px solid transparent;
-}
-
-.tree-row:hover {
-  background: var(--accent-soft);
-}
-
-.tree-row.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
-.tree-row.drop-target {
-  border-color: var(--accent);
-  border-style: dashed;
-}
-
-.row-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 13px;
-  border: 1px solid transparent;
-  background: var(--card);
-  cursor: pointer;
-}
-
-.row-item:hover {
-  border-color: var(--accent);
-  background: var(--card-2);
-}
-
-.row-item.drop-target {
-  border-color: var(--accent);
-  border-style: dashed;
-  background: var(--accent-soft);
-}
-
-.text-muted {
-  color: var(--muted);
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--line);
-}
-
-.scroll-thin::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.scroll-thin::-webkit-scrollbar-thumb {
-  background: var(--line);
-  border-radius: 999px;
-}
-
-/* ------------------------------------------------- Mobile Normalisierung */
-
-/*
- * Maßstab ist der Fitness-Tracker (Tims Vorgabe: „ui technisch perfekt").
- *
- * Die anderen Apps hatten größere Innenabstände und Schriftgrößen. Auf einem
- * 390-px-Handy wirkt das gequetscht, weil weniger Inhalt auf den Schirm passt.
- *
- * Diese Regeln setzen die Werte des Fitness-Trackers zentral: kompakte Karten,
- * kleinere Überschriften, engere Abstände. Nur auf schmalen Geräten, damit
- * Desktop unberührt bleibt.
- */
-@media (max-width: 639px) {
-  /*
-   * Karten: 16px Innenabstand wie im Fitness-Tracker.
-   *
-   * Bewusst NUR die Karten-Klassen. Ein Selektor wie `[class*='rounded-3xl']`
-   * traf auch runde Logos und Pill-Knöpfe und machte aus Kreisen Quadrate mit
-   * runden Ecken — das war der „verzogene" Eindruck.
-   */
-  .app-card,
-  .card {
-    padding: 16px;
-  }
-
-  /* Überschriften: der Fitness-Tracker nutzt 20-22px Seiten, 10px Labels */
-  .app-title,
-  h1 {
-    font-size: 24px;
-    line-height: 1.15;
-  }
-  .app-section-title,
-  h2 {
-    font-size: 15px;
-  }
-
-  /* Zu großzügige Abstände zusammenziehen */
-  .space-y-6 > * + * { margin-top: 16px; }
-  .space-y-5 > * + * { margin-top: 14px; }
-
-  /* Tabellen: kleinere Schrift, engere Zellen */
-  .app-table { font-size: 11.5px; }
-  .app-table thead th { padding: 7px 5px; font-size: 8.5px; }
-  .app-table tbody td { padding: 8px 5px; }
-}
-
-/* ------------------------------------------- Kleine Bedienelemente (mobil) */
-
-/*
- * Sprachumschalter, Textlinks und Reiter auf Login-Seiten lagen bei 14-31px.
- * Auf dem Handy trifft man die mit dem Daumen schlecht. Diese Regel hebt sie
- * auf mindestens 40px, ohne das Aussehen zu verändern.
- */
-@media (max-width: 639px) {
-  .auth-seite button,
-  .auth-seite a,
-  .auth-seite [role='button'] {
-    min-height: 40px;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  /* Reine Textlinks dürfen flacher bleiben, brauchen aber Polster */
-  .auth-seite a:not([class*='rounded']) {
-    min-height: 36px;
-    padding-block: 6px;
-  }
-}
-
-/* Reiter zum Umschalten zwischen Anmelden und Registrieren: 33px war zu flach. */
-@media (max-width: 639px) {
-  .auth-seite .pill,
-  .pill {
-    min-height: 42px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-}
+@import './design/tokens.css';
+@import './design/ui.css';
 
 /* ==========================================================================
-   ANMELDUNG (LoginPage) — verkaufsfähige Startseite
-   ==========================================================================
+   styles.css — Anmeldung und Sonderfälle.
 
-   Aufbau: bis 1023 px eine Spalte — oben ein kompakter Markenkopf, darunter das
-   Formular, darunter die Fußzeile. Ab 1024 px zweispaltig: links das
-   Marken-Panel mit Nutzen und Stundenplan-Auszug, rechts die Formularkarte.
-
-   Farben ausschließlich aus den Token-Variablen (design/farben.css). Wo ein
-   Token allein den Kontrast nicht hält (kleiner Text auf dem Panel, Feldränder),
-   wird es mit `color-mix` aus vorhandenen Tokens gemischt — kein neuer Hexwert.
-   Gemessene Verhältnisse (WCAG 2.1 AA, im Browser ausgelesen):
-     Panel-Text dunkel      --ink auf Panel-Oben   8,3:1
-     Panel-leise dunkel     muted 80 % + ink       4,8:1
-     Panel-Text hell        --accent-soft           8,1:1
-     Panel-leise hell       accent-soft 80 % + accent  6,2:1
-     Feldrand               gegen Feldfüllung      3,2:1 dunkel / 3,1:1 hell
-     Fehlertext             auf Fehlerfläche       8,5:1 dunkel / 6,4:1 hell
+   Alles Grundsätzliche steht in design/tokens.css und design/ui.css.
+   Hier nur die Anmeldeseite (eigene Illustration) und Kleinkram, das
+   Tailwind nicht abdeckt.
    ========================================================================== */
 
+/* --- Anmeldung -------------------------------------------------------- */
 .anmeldung {
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
   min-height: 100dvh;
-  padding: 16px;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Genug Höhe: mittig. Wenig Höhe (Tastatur offen): oben, damit die Felder
-   nicht aus dem Bild rutschen. */
-@media (min-height: 720px) {
-  .anmeldung { align-items: center; }
-}
-
-@media (max-height: 560px) {
-  .anmeldung {
-    align-items: flex-start;
-    padding-block: 12px;
-  }
+  display: grid;
+  place-items: center;
+  padding: var(--r4);
+  background:
+    radial-gradient(1200px 600px at 12% -10%, var(--accent-soft), transparent 60%),
+    var(--bg);
 }
 
 .anmeldung__rahmen {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 1fr;
   width: 100%;
-  max-width: 430px;
-}
-
-/* ------------------------------------------------------------- Marken-Panel */
-
-/*
- * Das Panel ist in beiden Themen dunkel: im dunklen Thema `--surface-2`, im
- * hellen das tiefe `--accent-ink`. So bleibt der Kontrast gleich, ohne dass ein
- * zweiter Farbsatz nötig wäre.
- */
-.anmeldung__marke {
-  --panel-tinte: var(--ink);
-  --panel-leise: color-mix(in srgb, var(--muted) 80%, var(--ink));
-  --panel-akzent: color-mix(in srgb, var(--accent) 60%, var(--ink));
-
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  max-width: 980px;
   overflow: hidden;
-  padding: 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  background:
-    radial-gradient(120% 95% at 6% 0%, color-mix(in srgb, var(--accent) 30%, var(--surface-2)) 0%, transparent 64%),
-    linear-gradient(160deg, var(--surface-2) 0%, var(--surface-3) 100%);
-  color: var(--panel-tinte);
-  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--schatten-2);
 }
 
-[data-theme='light'] .anmeldung__marke,
-.light .anmeldung__marke {
-  --panel-tinte: var(--accent-soft);
-  --panel-leise: color-mix(in srgb, var(--accent-soft) 80%, var(--accent));
-  --panel-akzent: color-mix(in srgb, var(--accent-soft) 88%, var(--accent));
-
-  border-color: var(--accent-ink);
-  background:
-    radial-gradient(120% 95% at 6% 0%, color-mix(in srgb, var(--accent) 55%, var(--accent-ink)) 0%, transparent 64%),
-    linear-gradient(160deg, var(--accent-ink) 0%, color-mix(in srgb, var(--accent-ink) 78%, var(--ink)) 100%);
+@media (min-width: 900px) {
+  .anmeldung__rahmen {
+    grid-template-columns: 1.05fr 0.95fr;
+  }
 }
 
-/* Feines Raster als Untergrund — reine Dekoration, bleibt stumm. */
+.anmeldung__marke {
+  display: none;
+  position: relative;
+  flex-direction: column;
+  gap: var(--r5);
+  padding: var(--r6) var(--r6) var(--r5);
+  background:
+    radial-gradient(140% 120% at 0% 0%, oklch(0.42 0.2 285), transparent 55%),
+    radial-gradient(120% 100% at 100% 100%, oklch(0.32 0.17 300), transparent 60%),
+    oklch(0.22 0.09 285);
+  color: oklch(0.97 0.01 285);
+  overflow: hidden;
+}
+
+@media (min-width: 900px) {
+  .anmeldung__marke {
+    display: flex;
+  }
+}
+
 .anmeldung__marke::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -1;
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--panel-tinte) 9%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--panel-tinte) 9%, transparent) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(95% 75% at 10% 0%, var(--ink) 0%, transparent 76%);
-  opacity: 0.55;
+  background-image: linear-gradient(oklch(1 0 0 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(1 0 0 / 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(80% 60% at 20% 0%, oklch(0 0 0), transparent 75%);
   pointer-events: none;
+}
+
+.anmeldung__marke > * {
+  position: relative;
+  z-index: 1;
 }
 
 .anmeldung__kopf {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .anmeldung__logo {
   display: grid;
   place-items: center;
-  flex: none;
   width: 38px;
   height: 38px;
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-radius: 11px;
+  background: oklch(1 0 0 / 0.14);
+  color: oklch(0.98 0.01 285);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.18);
 }
 
 .anmeldung__name {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  font-family: var(--font-serif);
-  font-size: 16px;
-  line-height: 1.15;
+  font-size: var(--t-m);
+  font-weight: 650;
   letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 .anmeldung__sub {
-  font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--panel-leise);
+  color: oklch(0.85 0.04 285);
 }
 
 .anmeldung__haupt {
-  display: none;
+  display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: var(--r4);
 }
 
 .anmeldung__claim {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 30px;
-  font-weight: 400;
-  line-height: 1.12;
-  letter-spacing: -0.02em;
-  color: var(--panel-tinte);
-  text-wrap: balance;
+  font-size: clamp(1.5rem, 3.4vw, 1.875rem);
+  font-weight: 680;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
 }
 
 .anmeldung__beschreibung {
-  margin: 0;
-  max-width: 40ch;
-  font-size: 13.5px;
+  font-size: var(--t-s);
   line-height: 1.6;
-  color: var(--panel-leise);
+  color: oklch(0.88 0.02 285);
+  max-width: 34ch;
+  text-wrap: pretty;
 }
 
 .anmeldung__nutzen {
@@ -504,177 +141,148 @@ body {
 
 .anmeldung__punkt {
   display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--panel-tinte);
+  align-items: center;
+  gap: 10px;
+  font-size: var(--t-s);
+  color: oklch(0.92 0.015 285);
 }
 
 .anmeldung__punkt-icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 22px;
-  height: 22px;
-  margin-top: -1px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--panel-akzent) 22%, transparent);
-  color: var(--panel-akzent);
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: oklch(1 0 0 / 0.12);
+  color: oklch(0.95 0.02 285);
 }
 
-/* -------------------------------------------------- Stundenplan-Auszug */
-
-/*
- * Kleine Vorschau im Stil eines Stundenplan-Auszugs: fünf Wochentage, zwei
- * Zeitzeilen. Reines HTML/CSS, kein Bild — dadurch scharf auf jeder Auflösung
- * und in beiden Themen stimmig.
- */
+/* Stundenplan-Illustration */
 .anmeldung__plan {
-  border: 1px solid color-mix(in srgb, var(--panel-tinte) 18%, transparent);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  padding: 10px;
-  box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--bg) 90%, transparent);
-}
-
-[data-theme='light'] .anmeldung__plan,
-.light .anmeldung__plan {
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-  border-color: color-mix(in srgb, var(--accent-ink) 22%, transparent);
+  margin-top: auto;
+  padding: 12px;
+  border-radius: var(--rad-lg);
+  background: oklch(0.99 0.004 285);
+  color: oklch(0.24 0.02 285);
+  box-shadow: var(--schatten-2);
 }
 
 .anmeldung__plan-kopf {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 2px 8px;
+  margin-bottom: 8px;
 }
 
 .anmeldung__plan-titel {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: oklch(0.5 0.03 285);
 }
 
 .anmeldung__plan-kw {
-  font-family: var(--font-zahlen);
   font-size: 10px;
-  font-weight: 600;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: oklch(0.5 0.03 285);
 }
 
 .anmeldung__plan-raster {
   display: grid;
-  grid-template-columns: 30px repeat(5, minmax(0, 1fr));
-  gap: 3px;
+  grid-template-columns: 34px repeat(5, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .anmeldung__plan-tag {
-  padding-bottom: 3px;
-  font-size: 9.5px;
+  padding-bottom: 2px;
+  font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.08em;
   text-align: center;
-  color: var(--muted);
+  color: oklch(0.52 0.02 285);
 }
 
-/* Zeilen sind nur Gruppierung — die Zellen sollen im Raster der Karte liegen. */
-.anmeldung__plan-zeile { display: contents; }
+.anmeldung__plan-zeile {
+  display: contents;
+}
 
 .anmeldung__plan-zeit {
-  display: grid;
-  place-items: center start;
-  font-family: var(--font-zahlen);
+  align-self: center;
   font-size: 9.5px;
-  font-weight: 600;
-  color: var(--muted);
   font-variant-numeric: tabular-nums;
+  color: oklch(0.5 0.02 285);
 }
 
 .anmeldung__plan-fach {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
+  min-height: 40px;
+  padding: 5px 5px 5px 9px;
+  border-radius: 7px;
+  background: oklch(0.965 0.005 285);
   overflow: hidden;
-  padding: 5px 5px 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  min-width: 0;
 }
 
 .anmeldung__plan-balken {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
+  top: 5px;
+  bottom: 5px;
+  left: 3px;
   width: 3px;
-  border-start-start-radius: var(--radius-sm);
-  border-end-start-radius: var(--radius-sm);
+  border-radius: 2px;
 }
 
-.anmeldung__plan-balken--a { background: var(--accent); }
-.anmeldung__plan-balken--b { background: var(--success); }
-.anmeldung__plan-balken--c { background: var(--warn); }
+.anmeldung__plan-balken--a {
+  background: oklch(0.5 0.19 285);
+}
+
+.anmeldung__plan-balken--b {
+  background: oklch(0.62 0.14 200);
+}
+
+.anmeldung__plan-balken--c {
+  background: oklch(0.7 0.14 70);
+}
 
 .anmeldung__plan-fach-name {
-  overflow: hidden;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 9.5px;
+  font-weight: 650;
   line-height: 1.2;
-  color: var(--ink);
-  text-overflow: ellipsis;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .anmeldung__plan-fach-raum {
-  overflow: hidden;
-  font-family: var(--font-zahlen);
   font-size: 8.5px;
-  line-height: 1.2;
-  color: var(--muted);
-  text-overflow: ellipsis;
+  color: oklch(0.52 0.02 285);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .anmeldung__satz {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--panel-leise);
+  font-size: var(--t-xs);
+  color: oklch(0.82 0.03 285);
 }
 
-/* --------------------------------------------------------- Formularkarte */
-
+/* Formularspalte */
 .anmeldung__spalte {
   display: flex;
   flex-direction: column;
+  gap: var(--r3);
+  padding: var(--r6) var(--r5);
   justify-content: center;
-  gap: 12px;
-  min-width: 0;
 }
 
 .anmeldung__karte {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: 0 22px 48px -34px color-mix(in srgb, var(--bg) 92%, transparent);
-  animation: anmeldung-einblenden 420ms cubic-bezier(0.22, 0.68, 0.35, 1) both;
-}
-
-@keyframes anmeldung-einblenden {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: none; }
+  gap: var(--r4);
 }
 
 .anmeldung__karte-kopf {
@@ -684,176 +292,143 @@ body {
 }
 
 .anmeldung__titel {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 25px;
-  font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-  color: var(--ink);
+  font-size: var(--t-2xl);
+  font-weight: 680;
 }
 
 .anmeldung__text {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--t-s);
   color: var(--muted);
+  text-wrap: pretty;
 }
 
 .anmeldung__setup {
   display: flex;
-  align-items: flex-start;
   gap: 8px;
-  margin: 0;
   padding: 10px 12px;
-  border-radius: var(--radius);
+  border-radius: var(--rad);
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: var(--t-xs);
+  font-weight: 550;
 }
 
-/* --------------------------------------------- Reiter Anmelden/Registrieren */
-
 .anmeldung__reiter {
-  display: flex;
-  gap: 3px;
+  display: grid;
+  grid-auto-flow: column;
+  gap: 2px;
   padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: calc(var(--radius) + 2px);
+  border-radius: var(--rad);
   background: var(--surface-2);
 }
 
 .anmeldung__reiter-knopf {
-  flex: 1 1 0;
-  min-height: 40px;
-  padding: 0 10px;
+  min-height: 34px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: calc(var(--rad) - 3px);
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-sans);
-  font-size: 13.5px;
+  font: inherit;
+  font-size: var(--t-s);
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background var(--t-schnell) var(--kurve), color var(--t-schnell) var(--kurve);
 }
 
-.anmeldung__reiter-knopf:hover { color: var(--ink); }
+.anmeldung__reiter-knopf:hover {
+  color: var(--ink);
+}
 
 .anmeldung__reiter-knopf[aria-selected='true'] {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--schatten-1);
 }
-
-.anmeldung__reiter-knopf[aria-selected='true']:hover { color: var(--on-accent); }
-
-/* ----------------------------------------------------------------- Formular */
 
 .anmeldung__form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--r3);
 }
 
 .anmeldung__feld {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 0;
 }
 
-/* Labels: 11 px, Kapitälchen — Beschriftung, kein Fließtext. */
 .anmeldung__label {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: var(--t-xs);
+  font-weight: 650;
   color: var(--muted);
 }
 
-.anmeldung__eingabe {
-  width: 100%;
-  height: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--line-strong));
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 16px; /* 16 px: iOS zoomt sonst beim Fokus hinein */
-  line-height: 1.2;
-  outline: none;
-  transition: border-color 130ms ease, box-shadow 130ms ease, background 130ms ease;
-}
-
-/* Platzhalter: `--placeholder` allein fällt auf der Feldfüllung im hellen Thema
-   knapp unter 4.5:1 — deshalb mit Tinte nachgedunkelt (bleibt eine Mischung
-   vorhandener Tokens, kein neuer Farbwert). */
-.anmeldung__eingabe::placeholder {
-  color: color-mix(in srgb, var(--placeholder) 80%, var(--ink));
-  opacity: 1;
-}
-
-.anmeldung__eingabe:hover {
-  border-color: color-mix(in srgb, var(--accent) 82%, var(--line-strong));
-}
-
-.anmeldung__eingabe:focus,
-.anmeldung__eingabe:focus-visible {
-  border-color: var(--accent);
-  background: var(--surface);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-  outline: none;
-}
-
-/* Passwortfeld mit Sichtbarkeitsschalter */
 .anmeldung__eingabe-rahmen {
   position: relative;
   display: block;
 }
 
-.anmeldung__eingabe--passwort { padding-right: 48px; }
+.anmeldung__eingabe {
+  width: 100%;
+  min-height: var(--ziel-touch);
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--rad);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-m);
+  outline: none;
+  transition: border-color var(--t-schnell) var(--kurve), box-shadow var(--t-schnell) var(--kurve);
+}
+
+.anmeldung__eingabe::placeholder {
+  color: var(--placeholder);
+}
+
+.anmeldung__eingabe:hover {
+  border-color: var(--line-strong);
+}
+
+.anmeldung__eingabe:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.anmeldung__eingabe--passwort {
+  padding-right: 48px;
+}
 
 .anmeldung__auge {
   position: absolute;
   top: 50%;
-  right: 2px;
+  right: 6px;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
+  width: 36px;
+  height: 36px;
+  transform: translateY(-50%);
   border: 0;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: var(--rad-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transform: translateY(-50%);
-  transition: color 130ms ease, background 130ms ease;
 }
 
 .anmeldung__auge:hover {
+  background: var(--surface-2);
   color: var(--ink);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-/* Fehler steht über dem Knopf, nicht darunter — dort wird er beim Absenden
-   nicht von der Tastatur verdeckt. */
 .anmeldung__fehler {
   display: flex;
-  align-items: flex-start;
   gap: 8px;
-  margin: 0;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--danger) 52%, var(--line-strong));
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--danger) 13%, var(--surface));
-  color: color-mix(in srgb, var(--danger) 46%, var(--ink));
-  font-size: 13px;
-  line-height: 1.45;
+  border-radius: var(--rad);
+  border-left: 3px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--ink);
+  font-size: var(--t-s);
 }
 
 .anmeldung__knopf {
@@ -861,290 +436,97 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 100%;
-  min-height: 46px;
-  margin-top: 2px;
-  padding: 0 18px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
+  min-height: var(--ziel-touch);
+  margin-top: var(--r1);
+  border: 0;
+  border-radius: var(--rad);
   background: var(--accent);
   color: var(--on-accent);
-  font-family: var(--font-sans);
-  font-size: 14.5px;
-  font-weight: 700;
+  font: inherit;
+  font-size: var(--t-m);
+  font-weight: 650;
   cursor: pointer;
-  transition: background 130ms ease, border-color 130ms ease, opacity 130ms ease;
+  box-shadow: var(--schatten-1);
+  transition: background var(--t-schnell) var(--kurve), transform var(--t-schnell) var(--kurve);
 }
 
 .anmeldung__knopf:hover:not(:disabled) {
   background: var(--accent-hover);
-  border-color: var(--accent-hover);
+}
+
+.anmeldung__knopf:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .anmeldung__knopf:disabled {
-  opacity: 0.62;
+  opacity: 0.6;
   cursor: progress;
 }
 
-.anmeldung__spinner { animation: anmeldung-drehen 800ms linear infinite; }
-
-@keyframes anmeldung-drehen {
-  to { transform: rotate(360deg); }
+.anmeldung__spinner {
+  animation: anmeldung-drehen 800ms linear infinite;
 }
 
-/* ------------------------------------------------- Wechsel und Fußzeile */
+@keyframes anmeldung-drehen {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .anmeldung__wechsel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: var(--t-xs);
   color: var(--muted);
+  text-align: center;
 }
 
 .anmeldung__textlink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 30px;
-  padding: 0 4px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--accent);
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 700;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: var(--t-xs);
+  font-weight: 650;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 2px;
   cursor: pointer;
-  transition: color 130ms ease;
 }
 
-.anmeldung__textlink:hover { color: var(--accent-hover); }
+.anmeldung__textlink:hover {
+  color: var(--accent-hover);
+}
 
-/* Fußzeile: eine Zeile, mittig, kein Umbruch. */
 .anmeldung__fuss {
   display: flex;
-  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
+  flex-wrap: wrap;
+  font-size: 11.5px;
   color: var(--muted);
-  white-space: nowrap;
 }
 
-.anmeldung__fuss svg { flex: none; }
+.anmeldung__fuss svg {
+  flex: none;
+}
 
-/* Sehr schmale Geräte (unter 360 px): eine Stufe kleiner, damit die Zeile
-   einzeilig bleibt und nichts seitlich überläuft. */
-@media (max-width: 399px) {
-  .anmeldung__fuss {
-    gap: 5px;
-    font-size: 11px;
-    letter-spacing: -0.01em;
+.anmeldung__fuss-extra {
+  display: none;
+}
+
+@media (min-width: 560px) {
+  .anmeldung__fuss-extra {
+    display: inline;
   }
 }
 
-/* Ganz schmal (unter 360 px): der Mittelteil entfällt, Jahr und Absender
-   bleiben stehen — einzeilig, ohne Abschneiden. */
-@media (max-width: 359px) {
-  .anmeldung__fuss-extra { display: none; }
-  .anmeldung__fuss { font-size: 11.5px; }
+/* --- Kleinkram -------------------------------------------------------- */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-/* ------------------------------------------------- Ab 1024 px: zweispaltig */
-
-@media (min-width: 1024px) {
-  .anmeldung { padding: 32px; }
-
-  .anmeldung__rahmen {
-    grid-template-columns: minmax(0, 1fr) minmax(392px, 428px);
-    gap: 20px;
-    align-items: stretch;
-    max-width: 1060px;
-  }
-
-  .anmeldung__marke {
-    gap: 24px;
-    justify-content: space-between;
-    padding: 34px 32px;
-  }
-
-  .anmeldung__kopf { gap: 12px; }
-  .anmeldung__logo { width: 42px; height: 42px; }
-  .anmeldung__name { font-size: 17px; }
-
-  .anmeldung__haupt { display: flex; gap: 16px; }
-  .anmeldung__claim { font-size: clamp(29px, 2.5vw, 34px); }
-  .anmeldung__satz { display: none; }
-
-  .anmeldung__karte {
-    padding: 30px 30px 28px;
-    gap: 18px;
-  }
-
-  .anmeldung__titel { font-size: 27px; }
-}
-
-/* Kurze Fenster nicht überlaufen lassen: weniger Polster, kleinere Schrift. */
-@media (min-width: 1024px) and (max-height: 760px) {
-  .anmeldung__marke { padding: 26px 28px; gap: 18px; }
-  .anmeldung__karte { padding: 24px 26px; gap: 15px; }
-  .anmeldung__claim { font-size: 27px; }
-  .anmeldung__plan-fach-name { font-size: 9.5px; }
-}
-
-/* ------------------------------------------------------ Bewegung nur wenn erlaubt */
-
-@media (prefers-reduced-motion: reduce) {
-  .anmeldung__karte { animation: none; }
-  .anmeldung__spinner { animation-duration: 1.6s; }
-  .anmeldung__reiter-knopf,
-  .anmeldung__eingabe,
-  .anmeldung__knopf,
-  .anmeldung__auge,
-  .anmeldung__textlink { transition: none; }
-}
-
-
-/* --- Untere Leiste am Handy ------------------------------------------- */
-/*
- * Schwebende Pille wie in Fitness, Meal und Eishockey: 12 px Abstand zum
- * Rand, deckende Fläche mit 1-px-Kante und weichem Schatten, der aktive
- * Bereich liegt als weiche Fläche auf der ganzen Zelle.
- * Ab 768 px übernimmt wieder die Kopfzeile, die Leiste verschwindet dann.
- * Bei mehr als fünf Zielen klappt der letzte Punkt „Mehr" die übrigen
- * nach oben auf.
- */
-.app-tabbar {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  z-index: 45;
-  padding: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  box-shadow:
-    0 2px 4px rgb(0 0 0 / 0.10),
-    0 26px 52px -30px rgb(0 0 0 / 0.55);
-}
-
-@media (min-width: 768px) {
-  .app-tabbar { display: none; }
-}
-
-.app-tabbar__row {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  height: 52px;
-}
-
-.app-tabbar__item {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 6px 2px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.app-tabbar__icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: 24px;
-  border-radius: var(--radius-pill);
-}
-
-.app-tabbar__icon svg {
-  width: 20px;
-  height: 20px;
-}
-
-.app-tabbar__item.is-active {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  color: var(--accent-ink);
-}
-
-.app-tabbar__item:active { background: var(--surface-3); }
-
-.app-tabbar__text {
-  line-height: 1;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-tabbar__mehr {
-  position: absolute;
-  inset-inline: -6px;
-  bottom: calc(100% + 8px);
-  display: grid;
-  gap: 2px;
-  padding: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: 18px;
-  background: var(--surface);
-  box-shadow:
-    0 22px 48px -22px rgb(0 0 0 / 0.6),
-    0 2px 10px rgb(0 0 0 / 0.2);
-}
-
-.app-tabbar__mehr button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: 13.5px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.app-tabbar__mehr button:hover { background: var(--surface-2); }
-.app-tabbar__mehr button.is-active { color: var(--accent); font-weight: 600; }
-.app-tabbar__mehr .app-count { margin-left: auto; }
-
-@media (max-width: 767px) {
-  .app-mobile-nav { display: none; }
-  .app-inhalt {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px) + 20px);
-  }
-  .app-footer {
-    margin-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
-/* Mobil ersetzt die untere Leiste die Pillen in der Kopfzeile. */
-@media (max-width: 767px) {
-  .pill-nav { display: none; }
+/* Kontrollkästchen in der Markenfarbe */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
 }

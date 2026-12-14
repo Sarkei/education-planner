@@ -30,14 +30,14 @@ DESKTOP = WURZEL / "desktop"
 TWA = WURZEL / "twa"
 RES = TWA / "app" / "src" / "main" / "res"
 
-# --- Marke „Schieferblau" ---------------------------------------------------
-AKZENT = (0x6B, 0x93, 0xC4)  # --accent
-AKZENT_HELL = (0xC6, 0xD8, 0xEC)  # --accent-ink
-TINTE = (0x08, 0x0D, 0x14)  # --on-accent
-OBEN = (0x8A, 0xAB, 0xCF)  # Fläche oben
-UNTEN = (0x4D, 0x77, 0xA8)  # Fläche unten
+# --- Marke „Indigo" (OKLCH H 285, umgerechnet nach sRGB) --------------------
+AKZENT = (0x5E, 0x48, 0xC8)  # --accent, oklch(0.50 0.19 285)
+AKZENT_HELL = (0x3F, 0x2A, 0x92)  # --accent-ink, oklch(0.38 0.16 285)
+TINTE = (0xFB, 0xFA, 0xFF)  # --on-accent, kein reines Weiß
+OBEN = (0x73, 0x61, 0xE4)  # Fläche oben, oklch(0.58 0.19 285)
+UNTEN = (0x49, 0x31, 0xA8)  # Fläche unten, oklch(0.42 0.18 285)
 
-HINTERGRUND = (0x0E, 0x11, 0x16)  # --bg der App
+HINTERGRUND = (0x16, 0x16, 0x1E)  # --surface dunkel (Splash, Store)
 RADIUS = 88
 SS = 4  # Supersampling: 4x zeichnen, einmal sauber runterskalieren
 

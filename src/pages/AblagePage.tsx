@@ -117,8 +117,8 @@ export function AblagePage() {
 
   return (
     <Shell tab="ablage">
-      <div className="scroll-thin h-full overflow-auto p-4">
-        <div className="mx-auto max-w-3xl">
+      <div className="seite scroll-thin">
+        <div className="seite__innen">
           <PageHead
             eyebrow="Zwischenlager"
             title="Sammelablage"
@@ -158,7 +158,7 @@ export function AblagePage() {
             </div>
           ) : kinder.length === 0 ? (
             <div
-              className="card flex flex-col items-center gap-2 px-6 py-14 text-center"
+              className="leer"
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 if (e.dataTransfer.files?.length) {
@@ -167,13 +167,15 @@ export function AblagePage() {
                 }
               }}
             >
-              <Inbox className="h-6 w-6 text-[var(--accent)]" />
-              <p className="serif text-lg">Noch nichts gesammelt</p>
-              <p className="max-w-sm text-[12px] text-muted">
+              <div className="leer__icon" aria-hidden="true">
+                <Inbox />
+              </div>
+              <div className="leer__titel">Noch nichts gesammelt</div>
+              <p className="leer__satz">
                 Dateien hier ablegen oder hochladen. Von hier aus einsortieren, wenn der Platz im Baum klar ist.
               </p>
-              <button className="btn btn-ghost mt-2" onClick={() => dateiFeld.current?.click()}>
-                <Upload className="h-4 w-4" /> Datei wählen
+              <button className="btn btn-primary" onClick={() => dateiFeld.current?.click()}>
+                <Upload /> Datei wählen
               </button>
             </div>
           ) : (
@@ -188,7 +190,7 @@ export function AblagePage() {
               }}
             >
               {[...ordnerKinder, ...dateiKinder].map((kind) => (
-                <div key={kind.id} className="card flex items-center gap-2 p-2.5">
+                <div key={kind.id} className="row-item">
                   <button
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     onClick={() => (kind.kind === 'folder' ? navigate('#/files') : navigate(`#/datei/${kind.id}`))}

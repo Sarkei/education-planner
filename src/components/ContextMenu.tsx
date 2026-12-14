@@ -38,29 +38,27 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
   return (
     <div
       ref={ref}
-      className="fixed z-[60] min-w-[212px] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] py-1 shadow-xl"
+      className="menue"
       style={{ left: pos.x, top: pos.y }}
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
       {entries.map((entry, index) =>
         entry.kind === 'separator' ? (
-          <div key={`sep-${index}`} className="my-1 h-px bg-[var(--line)]" />
+          <div key={`sep-${index}`} className="menue__trenner" />
         ) : (
           <button
             key={entry.label}
-            className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] hover:bg-[var(--accent-soft)] disabled:opacity-40 ${
-              entry.danger ? 'text-[var(--danger)]' : ''
-            }`}
+            className={`menue__punkt${entry.danger ? ' menue__punkt--gefahr' : ''}`}
             disabled={entry.disabled}
             onClick={() => {
               onClose();
               entry.onClick();
             }}
           >
-            <span className="flex h-4 w-4 items-center justify-center text-muted">{entry.icon}</span>
-            <span className="flex-1">{entry.label}</span>
-            {entry.shortcut && <span className="text-[11px] text-muted">{entry.shortcut}</span>}
+            <span style={{ display: 'flex', width: 15, height: 15 }}>{entry.icon}</span>
+            <span style={{ flex: 1 }}>{entry.label}</span>
+            {entry.shortcut && <span className="menue__taste">{entry.shortcut}</span>}
           </button>
         ),
       )}

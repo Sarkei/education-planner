@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="grund" x1="0" y1="0" x2="0.55" y2="1">
-      <stop offset="0" stop-color="#8aabcf"/>
-      <stop offset="1" stop-color="#4d77a8"/>
+      <stop offset="0" stop-color="#7361e4"/>
+      <stop offset="1" stop-color="#4931a8"/>
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="88" fill="url(#grund)"/>
   <rect x="4" y="4" width="504" height="504" rx="84" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="2"/>
   <g transform="translate(61.4 61.4) scale(0.8)">
-    <polygon points="84,176 242,146 242,384 84,356" fill="#080d14"/>
-    <polygon points="270,146 428,176 428,356 270,384" fill="#080d14"/>
-    <path d="M118 216L206 204" stroke="#c6d8ec" stroke-width="12" stroke-linecap="round"/>
-    <path d="M118 262L206 252" stroke="#c6d8ec" stroke-width="12" stroke-linecap="round"/>
-    <path d="M118 308L206 300" stroke="#c6d8ec" stroke-width="12" stroke-linecap="round"/>
-    <path d="M306 204L394 216" stroke="#c6d8ec" stroke-width="12" stroke-linecap="round"/>
-    <path d="M306 252L394 262" stroke="#c6d8ec" stroke-width="12" stroke-linecap="round"/>
-    <path d="M306 300L394 308" stroke="#c6d8ec" stroke-width="12" stroke-linecap="round"/>
+    <polygon points="84,176 242,146 242,384 84,356" fill="#fbfaff"/>
+    <polygon points="270,146 428,176 428,356 270,384" fill="#fbfaff"/>
+    <path d="M118 216L206 204" stroke="#3f2a92" stroke-width="12" stroke-linecap="round"/>
+    <path d="M118 262L206 252" stroke="#3f2a92" stroke-width="12" stroke-linecap="round"/>
+    <path d="M118 308L206 300" stroke="#3f2a92" stroke-width="12" stroke-linecap="round"/>
+    <path d="M306 204L394 216" stroke="#3f2a92" stroke-width="12" stroke-linecap="round"/>
+    <path d="M306 252L394 262" stroke="#3f2a92" stroke-width="12" stroke-linecap="round"/>
+    <path d="M306 300L394 308" stroke="#3f2a92" stroke-width="12" stroke-linecap="round"/>
   </g>
 </svg>

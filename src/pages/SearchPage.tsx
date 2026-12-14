@@ -55,8 +55,8 @@ export function SearchPage() {
 
   return (
     <Shell tab="search">
-      <div className="scroll-thin h-full overflow-auto p-4">
-        <div className="mx-auto max-w-3xl">
+      <div className="seite scroll-thin">
+        <div className="seite__innen seite__innen--eng">
           <PageHead eyebrow="Finden" title="Suche" hint="Dateinamen und Volltext in Word, Excel, PowerPoint, PDF und Textdateien — im eigenen Bestand und in Freigaben." />
 
           <div className="relative mb-4">

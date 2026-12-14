@@ -213,8 +213,8 @@ export function EinstellungenPage() {
 
   return (
     <Shell tab="einstellungen">
-      <div className="scroll-thin h-full overflow-auto p-4">
-        <div className="mx-auto max-w-3xl">
+      <div className="seite scroll-thin">
+        <div className="seite__innen seite__innen--eng">
           <PageHead
             eyebrow="Konto und Dienste"
             title="Einstellungen"

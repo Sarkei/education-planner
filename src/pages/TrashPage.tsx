@@ -38,8 +38,8 @@ export function TrashPage() {
 
   return (
     <Shell tab="trash">
-      <div className="scroll-thin h-full overflow-auto p-4">
-        <div className="mx-auto max-w-4xl">
+      <div className="seite scroll-thin">
+        <div className="seite__innen">
           <PageHead eyebrow="Aufbewahrung" title="Papierkorb" hint="Gelöschte Ordner und Dateien bleiben hier, bis du sie endgültig entfernst." />
 
           {error && <p className="mb-3 rounded-xl bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]">{error}</p>}

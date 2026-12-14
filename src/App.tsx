@@ -58,7 +58,7 @@ function Router() {
 export function App() {
   useEffect(() => {
     const stored = localStorage.getItem('eduplanner.theme');
-    document.documentElement.setAttribute('data-theme', stored === 'light' ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', stored === 'dark' ? 'dark' : 'light');
   }, []);
 
   return (

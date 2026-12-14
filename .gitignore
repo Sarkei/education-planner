@@ -22,3 +22,11 @@ twa/app/build/
 twa/.gradle/
 twa/local.properties
 twa/*.apk
+
+# Prüfartefakte (Screenshots und Messläufe)
+.shots/
+.shots2/
+.pruef.json
+.pruef.err
+scripts/shot-ist.json
+scripts/shot-ist2.json

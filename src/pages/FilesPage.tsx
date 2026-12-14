@@ -15,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
+  Plus,
   Scissors,
   Share2,
   Trash2,
@@ -76,6 +77,8 @@ export function FilesPage() {
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   /** Ordner-Upload-Dialog (Rechner oder Google Drive). */
   const [ordnerUpload, setOrdnerUpload] = useState(false);
+  /** Mobil: alle Anlege- und Upload-Wege hinter einem Plus, statt sie im Baum zu verstecken. */
+  const [aktionenOffen, setAktionenOffen] = useState(false);
   const [folderName, setFolderName] = useState('');
   const [shareNode, setShareNode] = useState<NodeItem | null>(null);
   const [renaming, setRenaming] = useState<NodeItem | null>(null);
@@ -503,31 +506,29 @@ export function FilesPage() {
        * konnte sie nicht auseinanderhalten. Jetzt steht in der Beschriftung, was
        * passiert; das Plus- bzw. Pfeil-Symbol macht es zusätzlich klar.
        */}
-      <div className="mb-2 grid grid-cols-2 gap-1.5">
-        <button className="btn btn-primary !py-2.5 text-xs min-h-[40px]" onClick={() => setNewFolderOpen(true)} title="Neuer Ordner">
-          <FolderPlus className="h-3.5 w-3.5" /> Neuer Ordner
+      <div className="mb-2 grid gap-1.5">
+        <button className="btn btn-primary btn--voll" onClick={() => setNewFolderOpen(true)} title="Neuer Ordner">
+          <FolderPlus /> Neuer Ordner
         </button>
-        <button
-          className="btn btn-ghost !py-2.5 text-xs min-h-[40px]"
-          onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
-          title="Neue Datei (Word, Excel, PowerPoint, Text)"
-        >
-          <FilePlus className="h-3.5 w-3.5" /> Neue Datei
-        </button>
-        <button
-          className="btn btn-ghost !py-2.5 text-xs min-h-[40px]"
-          onClick={() => fileInput.current?.click()}
-          title="Dateien vom Rechner hochladen"
-        >
-          <Upload className="h-3.5 w-3.5" /> Hochladen
-        </button>
-        <button
-          className="btn btn-ghost !py-2.5 text-xs min-h-[40px]"
-          onClick={() => setOrdnerUpload(true)}
-          title="Ganzen Ordner hochladen — vom Rechner oder aus Google Drive"
-        >
-          <FolderUp className="h-3.5 w-3.5" /> Ordner laden
-        </button>
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            className="btn !px-1.5 text-[11.5px]"
+            onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
+            title="Neue Datei (Word, Excel, PowerPoint, Text)"
+          >
+            <FilePlus /> Datei
+          </button>
+          <button className="btn !px-1.5 text-[11.5px]" onClick={() => fileInput.current?.click()} title="Dateien hochladen">
+            <Upload /> Upload
+          </button>
+          <button
+            className="btn !px-1.5 text-[11.5px]"
+            onClick={() => setOrdnerUpload(true)}
+            title="Ganzen Ordner hochladen — vom Rechner oder aus Google Drive"
+          >
+            <FolderUp /> Ordner
+          </button>
+        </div>
       </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-auto">
         <p className="label mt-2">Meine Dateien</p>
@@ -569,7 +570,10 @@ export function FilesPage() {
       <div className="flex h-full">
         {/* Baum: feste Spalte auf großen Bildschirmen, Ausklapper auf dem Handy */}
         {sidebarOpen && (
-          <aside className="hidden w-72 shrink-0 flex-col border-r border-[var(--line)] p-3 md:flex">{treeBlock}</aside>
+          <aside className="hidden w-[17rem] shrink-0 flex-col border-r border-[var(--line)] p-3 md:flex">
+            <p className="mb-2 px-1 text-[13px] font-semibold">Dateibaum</p>
+            {treeBlock}
+          </aside>
         )}
 
         {drawerOpen && (
@@ -640,6 +644,14 @@ export function FilesPage() {
               <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
                 {/* Reiter wie im Editor: Wechsel per Klick, Schließen per Kreuz, Split rechts daneben */}
                 <div className="flex items-center gap-1 border-b border-[var(--line)] px-1.5 py-1">
+                  <button
+                    className="iconbtn md:hidden"
+                    onClick={() => setDrawerOpen(true)}
+                    title="Dateibaum öffnen"
+                    aria-label="Dateibaum öffnen"
+                  >
+                    <PanelLeftOpen />
+                  </button>
                   <div className="scroll-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                     {tabs.map((tab) => {
                       const aktiv = split && fokus === 'rechts' ? tab.id === zweite : tab.id === openFileId;
@@ -647,13 +659,7 @@ export function FilesPage() {
                       return (
                         <span
                           key={tab.id}
-                          className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] ${
-                            aktiv
-                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                              : offenIrgendwo
-                                ? 'border-[var(--line)] bg-[var(--surface-2)]'
-                                : 'border-transparent'
-                          }`}
+                          className={`reiter ${aktiv ? 'is-aktiv' : offenIrgendwo ? 'is-offen' : ''}`}
                         >
                           <button className="max-w-[11rem] truncate" onClick={() => reiteWaehlen(tab.id)} title={tab.name}>
                             {tab.name}
@@ -715,51 +721,66 @@ export function FilesPage() {
                    * Dokumentfläche. Baum-Schalter und Assistent sitzen mit drin,
                    * damit nicht wieder eine zweite Leiste entsteht.
                    */}
-                  <div className="flex min-w-0 items-center gap-1.5 border-b border-[var(--line)] px-3 py-1.5 text-[11px] text-muted">
+                  <div className="flex min-w-0 items-center gap-2 border-b border-[var(--line)] px-2 py-1.5">
                     <button
-                      className="btn btn-ghost !px-2 min-h-[40px] md:hidden"
+                      className="iconbtn md:hidden"
                       onClick={() => setDrawerOpen(true)}
                       title="Baum öffnen"
+                      aria-label="Baum öffnen"
                     >
-                      <PanelLeftOpen className="h-3.5 w-3.5" />
+                      <PanelLeftOpen />
                     </button>
                     <button
-                      className="btn btn-ghost hidden !px-1.5 !py-1 md:inline-flex"
+                      className="iconbtn nur-desktop-inline"
                       onClick={() => setSidebarOpen((v) => !v)}
                       title={sidebarOpen ? 'Baum einklappen' : 'Baum ausklappen'}
+                      aria-label={sidebarOpen ? 'Baum einklappen' : 'Baum ausklappen'}
                     >
-                      {sidebarOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
+                      {sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
                     </button>
-                    <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                    <span className="truncate">{selectedFolder ? currentTitle : 'Alle Dateien'}</span>
-                    <span className="shrink-0 tabular-nums">
-                      · {inhalt.ordner.length} Ordner, {inhalt.dateien.length} Dateien
+                    <span className="datei-icon" aria-hidden="true">
+                      <FolderOpen />
                     </span>
-                    <div className="ml-auto shrink-0">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold">{selectedFolder ? currentTitle : 'Alle Dateien'}</p>
+                      <p className="text-[11px] text-muted tabular-nums">
+                        {inhalt.ordner.length} {inhalt.ordner.length === 1 ? 'Ordner' : 'Ordner'} · {inhalt.dateien.length}{' '}
+                        {inhalt.dateien.length === 1 ? 'Datei' : 'Dateien'}
+                      </p>
+                    </div>
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                      <button
+                        className="btn btn-primary nur-mobil !min-h-11 !px-3"
+                        onClick={() => setAktionenOffen(true)}
+                        aria-haspopup="dialog"
+                      >
+                        <Plus /> Neu
+                      </button>
                       <AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />
                     </div>
                   </div>
 
                   <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
                     {inhalt.ordner.length === 0 && inhalt.dateien.length === 0 ? (
-                      <div className="grid justify-items-center gap-3 px-2 py-10 text-center">
-                        <p className="text-[13px] text-muted">
-                          Dieser Ordner ist leer. Leg die erste Datei an — oder zieh eine ins Fenster.
+                      <div className="leer">
+                        <div className="leer__icon" aria-hidden="true">
+                          <FolderPlus />
+                        </div>
+                        <div className="leer__titel">Hier liegt noch nichts</div>
+                        <p className="leer__satz">
+                          Leg die erste Datei an oder zieh eine ins Fenster — sie landet in „{selectedFolder ? currentTitle : 'Alle Dateien'}".
                         </p>
                         {/* Der Weg zum Anlegen lag nur im Rechtsklick-Menü und im Seiten-Drawer.
                             Auf dem Handy gibt es keinen Rechtsklick — hier steht er direkt. */}
-                        <div className="flex flex-wrap justify-center gap-2">
+                        <div className="seite__aktionen">
                           <button
-                            className="btn btn-primary text-xs min-h-[40px]"
+                            className="btn btn-primary"
                             onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
                           >
-                            <FilePlus className="h-3.5 w-3.5" /> Neue Datei
+                            <FilePlus /> Neue Datei
                           </button>
-                          <button
-                            className="btn btn-ghost text-xs min-h-[40px]"
-                            onClick={() => fileInput.current?.click()}
-                          >
-                            <Upload className="h-3.5 w-3.5" /> Hochladen
+                          <button className="btn" onClick={() => fileInput.current?.click()}>
+                            <Upload /> Hochladen
                           </button>
                         </div>
                       </div>
@@ -767,16 +788,16 @@ export function FilesPage() {
                       <div className="space-y-4">
                         {inhalt.ordner.length > 0 && (
                           <div>
-                            <p className="label">Ordner</p>
-                            <div className="flex flex-wrap gap-1.5">
+                            <p className="abschnitt-titel">
+                              Ordner <span className="badge">{inhalt.ordner.length}</span>
+                            </p>
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                               {inhalt.ordner.map((o) => (
-                                <button
-                                  key={o.id}
-                                  className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 text-[12px] transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
-                                  onClick={() => openNode(o)}
-                                >
-                                  <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                                  <span className="max-w-[220px] truncate">{o.name}</span>
+                                <button key={o.id} className="ordner-kachel" onClick={() => openNode(o)} title={o.name}>
+                                  <span className="ordner-kachel__icon" aria-hidden="true">
+                                    <Folder />
+                                  </span>
+                                  <span className="ordner-kachel__name">{o.name}</span>
                                 </button>
                               ))}
                             </div>
@@ -785,21 +806,26 @@ export function FilesPage() {
 
                         {inhalt.dateien.length > 0 && (
                           <div>
-                            <p className="label">Dateien</p>
-                            <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+                            <p className="abschnitt-titel">
+                              Dateien <span className="badge">{inhalt.dateien.length}</span>
+                            </p>
+                            <ul className="liste card overflow-hidden">
                               {inhalt.dateien.map((f) => (
                                 <li key={f.id}>
-                                  <button
-                                    className="flex min-h-[40px] w-full items-center gap-2 px-3 text-left transition hover:bg-[var(--accent-soft)]"
-                                    onClick={() => openNode(f)}
-                                  >
-                                    <FileText className="h-4 w-4 shrink-0 text-muted" />
-                                    <span className="min-w-0 flex-1 truncate text-[12.5px]">{f.name}</span>
-                                    <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
-                                      {groesseText(f.size)}
+                                  <button className="liste__zeile" onClick={() => openNode(f)}>
+                                    <span className="datei-icon" aria-hidden="true">
+                                      <FileText />
                                     </span>
-                                    <span className="hidden shrink-0 text-[10.5px] text-muted sm:inline">
-                                      {new Date(f.updatedAt).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}
+                                    <span className="list__haupt">
+                                      <span className="list__titel">{f.name}</span>
+                                      <span className="list__neben">
+                                        {groesseText(f.size)} ·{' '}
+                                        {new Date(f.updatedAt).toLocaleDateString('de-DE', {
+                                          day: '2-digit',
+                                          month: '2-digit',
+                                          year: 'numeric',
+                                        })}
+                                      </span>
                                     </span>
                                   </button>
                                 </li>
@@ -903,6 +929,67 @@ export function FilesPage() {
             if (node.kind === 'file') openNode(node);
           }}
         />
+      )}
+
+      {aktionenOffen && (
+        <div
+          className="sheet-huelle"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAktionenOffen(false);
+          }}
+        >
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Neu anlegen">
+            <span className="sheet__griff" aria-hidden="true" />
+            <p className="sheet__titel">In „{selectedFolder ? currentTitle : 'Alle Dateien'}“</p>
+            <div className="sheet__liste">
+              <button
+                type="button"
+                className="sheet__punkt"
+                onClick={() => {
+                  setAktionenOffen(false);
+                  setNewFolderOpen(true);
+                }}
+              >
+                <FolderPlus />
+                <span>Neuer Ordner</span>
+              </button>
+              <button
+                type="button"
+                className="sheet__punkt"
+                onClick={() => {
+                  setAktionenOffen(false);
+                  setFileDialog({ parentId: folderForNew, parentName: currentTitle });
+                }}
+              >
+                <FilePlus />
+                <span>Neue Datei (Word, Excel, PowerPoint, Text)</span>
+              </button>
+              <button
+                type="button"
+                className="sheet__punkt"
+                onClick={() => {
+                  setAktionenOffen(false);
+                  fileInput.current?.click();
+                }}
+              >
+                <Upload />
+                <span>Dateien hochladen</span>
+              </button>
+              <button
+                type="button"
+                className="sheet__punkt"
+                onClick={() => {
+                  setAktionenOffen(false);
+                  setOrdnerUpload(true);
+                }}
+              >
+                <FolderUp />
+                <span>Ganzen Ordner hochladen</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </Shell>
   );

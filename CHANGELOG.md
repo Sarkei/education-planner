@@ -6,6 +6,38 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.0.0] — 14.12.2026
+
+Kompletter UI/UX-Umbau („Kladde"). Gleiche Daten, gleiche API, neue Oberfläche — die
+Akzentfarbe ist von Schieferblau auf Indigo gewechselt, der Symbolsatz neu gebaut.
+
+### Geändert
+- **Navigation**: Statt zehn Pillen in der Kopfzeile gibt es eine feste Seitenleiste mit
+  Gruppen (Arbeit, Austausch, Finden, System) ab 1024 px und am Handy eine Leiste mit fünf
+  Zielen plus „Mehr"-Blatt. Der Name des Bereichs steht in der Kopfzeile.
+- **Farben und Schrift**: neues Token-Set in `src/design/tokens.css` (OKLCH, Akzent H 285,
+  hell und dunkel von Anfang an). Die Serifen-Überschriften sind weg, eine Sans trägt alles,
+  Zahlen stehen in einer Mono-Schrift.
+- **Gerüst**: `src/design/ui.css` mit einheitlichen Flächen, Knöpfen, Feldern, Reitern,
+  Dialogen und Blättern; Trefferflächen 44 px, mobil 48 px, `100dvh`, Safe-Area.
+- **Dateien**: Ordner als Kacheln, Dateien als Liste mit Größe und Datum, Brotkrumen-Leiste
+  mit Zähler; am Handy ein „Neu"-Knopf mit Blatt für Ordner, Datei, Upload und Ordner-Upload.
+- **Kalender**: Monatsraster mit sichtbaren Zellen, Tagesnummer, Terminen als Balken und Text
+  statt einzelner Punkte; Wochen-/Monatsumschalter als Segment, Tagesagenda als Terminzeile.
+- **Noten**: Schuljahr als Segment, Schnitt/Fächer/Einzelnoten als Kennzahlen, Fächer als
+  Karten mit Kopffläche und eigener Notenzeile.
+- **Dialoge und Menüs**: eigenes Dialog- und Rechtsklick-Menü statt Browser-Optik; am Handy
+  kommt der Dialog von unten.
+- **Symbole**: neuer Satz in Indigo aus einer Quelle (`scripts/icons-bauen.py`) für Web,
+  APK (Launcher, Adaptive, Monochrom, Splash, Benachrichtigung), Windows und Store.
+
+### Behoben
+- Die APK hieß im Launcher „Bildung" und trug im `twa-manifest.json` noch den Namen
+  „Score" aus einem fremden Projekt; jetzt „Education Planner" bzw. „Education".
+- Es gibt jetzt eine Messung für die Oberfläche (`scripts/pruef-ui.mjs`): Querscrollen,
+  Trefferflächen, Textkontrast und JavaScript-Fehler über zehn Seiten bei 360, 390, 768 und
+  1440 px in beiden Designs.
+
 ## [2.1.2] — 13.12.2026
 
 ### Behoben

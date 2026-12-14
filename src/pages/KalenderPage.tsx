@@ -261,8 +261,8 @@ export function KalenderPage() {
 
   return (
     <Shell tab="kalender">
-      <div className="scroll-thin h-full overflow-auto p-4">
-        <div className="mx-auto max-w-4xl">
+      <div className="seite scroll-thin">
+        <div className="seite__innen">
           <PageHead
             eyebrow="Zeitplan"
             title="Kalender"
@@ -293,15 +293,22 @@ export function KalenderPage() {
             </div>
           )}
 
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="seg" role="tablist" aria-label="Ansicht">
             <button
-              className={`btn !min-h-9 ${ansicht === 'monat' ? 'btn-primary' : 'btn-ghost'}`}
+              type="button"
+              role="tab"
+              aria-selected={ansicht === 'monat'}
+              className="seg__knopf"
               onClick={() => setAnsicht('monat')}
             >
               Monat
             </button>
             <button
-              className={`btn !min-h-9 ${ansicht === 'woche' ? 'btn-primary' : 'btn-ghost'}`}
+              type="button"
+              role="tab"
+              aria-selected={ansicht === 'woche'}
+              className="seg__knopf"
               onClick={() => {
                 setAnsicht('woche');
                 /* Sonst zeigt die Tagesliste unter dem Raster weiter den alten Tag
@@ -315,61 +322,68 @@ export function KalenderPage() {
             >
               Woche
             </button>
+            </div>
             {ansicht === 'woche' && (
               <div className="ml-auto flex items-center gap-1">
-                <button className="btn btn-ghost !px-2 !min-h-9" onClick={() => setWocheStart(new Date(wocheStart.getTime() - 7 * 864e5))} title="Vorherige Woche">
-                  <ChevronLeft className="h-4 w-4" />
+                <button className="iconbtn" onClick={() => setWocheStart(new Date(wocheStart.getTime() - 7 * 864e5))} title="Vorherige Woche" aria-label="Vorherige Woche">
+                  <ChevronLeft />
                 </button>
-                <span className="whitespace-nowrap text-[11.5px] tabular-nums text-muted">{wochenTitel(wocheStart)}</span>
-                <button className="btn btn-ghost !px-2 !min-h-9" onClick={() => setWocheStart(new Date(wocheStart.getTime() + 7 * 864e5))} title="Nächste Woche">
-                  <ChevronRight className="h-4 w-4" />
+                <span className="whitespace-nowrap px-1 text-[12px] font-semibold tabular-nums">{wochenTitel(wocheStart)}</span>
+                <button className="iconbtn" onClick={() => setWocheStart(new Date(wocheStart.getTime() + 7 * 864e5))} title="Nächste Woche" aria-label="Nächste Woche">
+                  <ChevronRight />
                 </button>
-                <button className="btn btn-ghost !px-2 !min-h-9" onClick={() => setWocheStart(wochenAnfang(new Date()))} title="Zu dieser Woche">
-                  <CalendarDays className="h-4 w-4" />
+                <button className="iconbtn" onClick={() => setWocheStart(wochenAnfang(new Date()))} title="Zu dieser Woche" aria-label="Zu dieser Woche">
+                  <CalendarDays />
                 </button>
               </div>
             )}
           </div>
 
           {ansicht === 'monat' && (
-          <div className="card mb-4 p-3">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <button className="btn btn-ghost !px-2" onClick={() => blaettern(-1)} title="Vorheriger Monat">
-                <ChevronLeft className="h-4 w-4" />
+          <div className="kal mb-4">
+            <div className="kal__kopf">
+              <button className="iconbtn" onClick={() => blaettern(-1)} title="Vorheriger Monat" aria-label="Vorheriger Monat">
+                <ChevronLeft />
               </button>
-              <p className="serif text-[17px]">{monatName}</p>
+              <p className="kal__monat">{monatName}</p>
               <div className="flex items-center gap-1">
                 <button
-                  className="btn btn-ghost !px-2"
+                  className="iconbtn"
                   onClick={() => {
                     setJahr(heute.getFullYear());
                     setMonat(heute.getMonth());
                     setGewaehlt(tagSchluessel(heute));
                   }}
                   title="Zu heute"
+                  aria-label="Zu heute"
                 >
-                  <CalendarDays className="h-4 w-4" />
+                  <CalendarDays />
                 </button>
-                <button className="btn btn-ghost !px-2" onClick={() => blaettern(1)} title="Nächster Monat">
-                  <ChevronRight className="h-4 w-4" />
+                <button className="iconbtn" onClick={() => blaettern(1)} title="Nächster Monat" aria-label="Nächster Monat">
+                  <ChevronRight />
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-7 gap-1 text-center text-[10.5px] uppercase tracking-wide text-muted">
+            <div className="kal__wochentage">
               {WOCHENTAGE.map((tag) => (
-                <span key={tag}>{tag}</span>
+                <span key={tag} className="kal__wochentag">
+                  {tag}
+                </span>
               ))}
             </div>
 
             {loading && !daten ? (
-              <div className="mt-1 grid grid-cols-7 gap-1">
+              <div className="kal__raster">
                 {Array.from({ length: 35 }).map((_, i) => (
-                  <div key={i} className="h-14 animate-pulse rounded-lg bg-[var(--surface-2)]" />
+                  <div key={i} className="kal__zelle">
+                    <span className="skelett" style={{ width: '70%', height: 12 }} />
+                    <span className="skelett" style={{ width: '90%', height: 8, marginTop: 6 }} />
+                  </div>
                 ))}
               </div>
             ) : (
-              <div className="mt-1 grid grid-cols-7 gap-1">
+              <div className="kal__raster">
                 {raster.map((zelle) => {
                   const schluessel = tagSchluessel(zelle.datum);
                   const liste = nachTag.get(schluessel) ?? [];
@@ -379,31 +393,24 @@ export function KalenderPage() {
                     <button
                       key={schluessel}
                       onClick={() => setGewaehlt(schluessel)}
-                      className={`flex min-h-[52px] flex-col items-start rounded-lg border p-1 text-left transition ${
-                        gewaehltTag
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                          : 'border-transparent hover:border-[var(--line)]'
-                      } ${zelle.imMonat ? '' : 'opacity-40'}`}
+                      className={`kal__zelle${zelle.imMonat ? '' : ' kal__zelle--aus'}${gewaehltTag ? ' is-gewaehlt' : ''}`}
+                      aria-label={`${zelle.datum.toLocaleDateString('de-DE')}, ${liste.length} Einträge`}
                     >
-                      <span
-                        className={`text-[11px] tabular-nums ${
-                          istHeute ? 'flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent)] font-semibold text-[var(--on-accent)]' : ''
-                        }`}
-                      >
-                        {zelle.datum.getDate()}
-                      </span>
-                      <span className="mt-auto flex w-full flex-wrap gap-0.5">
-                        {liste.slice(0, 4).map((eintrag) => (
-                          <span
-                            key={eintrag.id}
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              eintrag.art === 'pruefung'
-                                ? 'bg-[var(--danger)]'
-                                : eintrag.quelle === 'webuntis'
-                                  ? 'bg-[var(--accent)]'
-                                  : 'bg-[var(--warn)]'
-                            }`}
-                          />
+                      <span className={`kal__zahl${istHeute ? ' kal__zahl--heute' : ''}`}>{zelle.datum.getDate()}</span>
+                      <span className="kal__eintraege">
+                        {liste.slice(0, 3).map((eintrag) => (
+                          <span key={eintrag.id} className="kal__eintrag">
+                            <span
+                              className={`kal__balken${
+                                eintrag.art === 'pruefung'
+                                  ? ' kal__balken--pruefung'
+                                  : eintrag.quelle === 'webuntis'
+                                    ? ''
+                                    : ' kal__balken--termin'
+                              }`}
+                            />
+                            <em>{eintrag.titel}</em>
+                          </span>
                         ))}
                       </span>
                     </button>
@@ -411,10 +418,10 @@ export function KalenderPage() {
                 })}
               </div>
             )}
-            <div className="mt-3 flex flex-wrap gap-3 text-[10.5px] text-muted">
-              <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" /> Unterricht</span>
-              <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]" /> Prüfung</span>
-              <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[var(--warn)]" /> eigener Eintrag</span>
+            <div className="flex flex-wrap gap-3 px-3 py-2 text-[10.5px] text-muted">
+              <span className="flex items-center gap-1.5"><span className="kal__balken" /> Unterricht</span>
+              <span className="flex items-center gap-1.5"><span className="kal__balken kal__balken--pruefung" /> Prüfung</span>
+              <span className="flex items-center gap-1.5"><span className="kal__balken kal__balken--termin" /> eigener Eintrag</span>
             </div>
           </div>
           )}
@@ -439,14 +446,12 @@ export function KalenderPage() {
           )}
 
           <div className="mb-4">
-            <p className="label">{tagTitel}</p>
+            <p className="abschnitt-titel mt-2">{tagTitel}</p>
             {tagesEintraege.length === 0 ? (
-              <div className="card px-4 py-6 text-center text-[12px] text-muted">
-                Nichts eingetragen.
-                <button
-                  className="ml-1 underline decoration-[var(--accent)]"
-                  onClick={() => setFormular(leeresFormular(new Date(`${gewaehlt}T08:00:00`)))}
-                >
+              <div className="leer">
+                <div className="leer__titel">Nichts eingetragen</div>
+                <p className="leer__satz">Für diesen Tag steht kein Termin, keine Prüfung und kein Berichtsheft an.</p>
+                <button className="btn btn-primary" onClick={() => setFormular(leeresFormular(new Date(`${gewaehlt}T08:00:00`)))}>
                   Eintrag hinzufügen
                 </button>
               </div>
@@ -455,34 +460,32 @@ export function KalenderPage() {
                 {tagesEintraege.map((eintrag) => (
                   <li key={eintrag.id}>
                     <button
-                      className="card flex w-full items-center gap-3 p-3 text-left transition hover:border-[var(--accent)]"
+                      className="termin"
                       onClick={() => eintragOeffnen(eintrag)}
                       disabled={eintrag.quelle !== 'manuell'}
                       title={eintrag.quelle === 'manuell' ? 'Bearbeiten' : 'Aus WebUntis, nur lesbar'}
                     >
-                      <span className="w-20 shrink-0 text-[11px] tabular-nums text-muted">
+                      <span className="termin__zeit">
                         {eintrag.ganztaegig ? 'ganztags' : `${zeitText(eintrag.start)}${eintrag.ende ? `–${zeitText(eintrag.ende)}` : ''}`}
                       </span>
                       <span
-                        className="h-8 w-1 shrink-0 rounded-full"
-                        style={{
-                          background:
-                            eintrag.art === 'pruefung'
-                              ? 'var(--danger)'
-                              : eintrag.quelle === 'webuntis'
-                                ? 'var(--accent)'
-                                : 'var(--warn)',
-                        }}
+                        className={`termin__balken${
+                          eintrag.art === 'pruefung'
+                            ? ' termin__balken--pruefung'
+                            : eintrag.quelle === 'webuntis'
+                              ? ''
+                              : ' termin__balken--termin'
+                        }`}
                       />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12.5px] font-medium">{eintrag.titel}</span>
-                        <span className="block truncate text-[10.5px] text-muted">
+                      <span className="termin__haupt">
+                        <span className="list__titel">{eintrag.titel}</span>
+                        <span className="list__neben">
                           {[eintrag.fach, eintrag.ort, eintrag.quelle === 'webuntis' ? 'WebUntis' : null]
                             .filter(Boolean)
                             .join(' · ') || '—'}
                         </span>
                       </span>
-                      {eintrag.art === 'pruefung' && <span className="badge shrink-0 border-[var(--danger)] text-[var(--danger)]">Prüfung</span>}
+                      {eintrag.art === 'pruefung' && <span className="badge badge--danger shrink-0">Prüfung</span>}
                     </button>
                   </li>
                 ))}
@@ -490,11 +493,10 @@ export function KalenderPage() {
             )}
           </div>
 
-          <button
-            className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-[var(--accent)]"
-            onClick={() => navigate('#/einstellungen')}
-          >
-            <Settings className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+          <button className="row-item" onClick={() => navigate('#/einstellungen')}>
+            <span className="datei-icon" aria-hidden="true">
+              <Settings />
+            </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[12.5px] font-medium">Kalender abonnieren, Schule verbinden</span>
               <span className="block text-[11px] text-muted">

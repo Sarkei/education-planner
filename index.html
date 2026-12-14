@@ -3,14 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261212" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261212" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261212" />
-    <link rel="manifest" href="/manifest.webmanifest?v=20261212" />
-    <meta name="theme-color" content="#101312" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261214" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261214" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261214" />
+    <link rel="manifest" href="/manifest.webmanifest?v=20261214" />
+    <meta name="theme-color" content="#F9F9FC" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#16161E" media="(prefers-color-scheme: dark)" />
     <title>Education Planner</title>
   </head>
   <body>
+    <script>
+      // Design vor dem ersten Bild setzen, sonst blitzt beim Laden das helle Design auf.
+      try {
+        var gespeichert = localStorage.getItem('eduplanner.theme');
+        document.documentElement.setAttribute('data-theme', gespeichert === 'dark' ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

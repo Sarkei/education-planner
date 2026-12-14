@@ -1,11 +1,11 @@
 {
-  "name": "Education",
-  "short_name": "Bildung",
-  "description": "Education — eigene App.",
+  "name": "Education Planner",
+  "short_name": "Education",
+  "description": "Stundenplan, Unterlagen, Noten und Berichtsheft für Ausbildung und Studium.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0e1116",
-  "theme_color": "#0e1116",
+  "background_color": "#F9F9FC",
+  "theme_color": "#F9F9FC",
   "lang": "de",
   "icons": [
     {

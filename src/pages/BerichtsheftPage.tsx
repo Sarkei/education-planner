@@ -209,8 +209,8 @@ export function BerichtsheftPage() {
 
   return (
     <Shell tab="berichtsheft">
-      <div className="scroll-thin h-full overflow-auto p-4">
-        <div className="mx-auto max-w-3xl">
+      <div className="seite scroll-thin">
+        <div className="seite__innen">
           <PageHead
             eyebrow="Ausbildung"
             title="Berichtsheft"

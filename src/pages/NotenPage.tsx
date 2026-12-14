@@ -147,8 +147,8 @@ export function NotenPage() {
 
   return (
     <Shell tab="noten">
-      <div className="scroll-thin h-full overflow-auto p-4">
-        <div className="mx-auto max-w-3xl">
+      <div className="seite scroll-thin">
+        <div className="seite__innen">
           <PageHead
             eyebrow="Leistung"
             title="Noten"
@@ -171,78 +171,104 @@ export function NotenPage() {
               ))}
             </div>
           ) : jahre.length === 0 ? (
-            <div className="card px-6 py-12 text-center">
-              <BookOpen className="mx-auto mb-3 h-6 w-6 text-[var(--accent)]" />
-              <p className="serif text-lg">Noch kein Schuljahr</p>
-              <p className="mx-auto mt-1 max-w-sm text-[12px] text-muted">
+            <div className="leer">
+              <div className="leer__icon" aria-hidden="true">
+                <BookOpen />
+              </div>
+              <div className="leer__titel">Noch kein Schuljahr</div>
+              <p className="leer__satz">
                 Leg das laufende Schuljahr an, wähle Punkte oder Noten und trage danach deine Fächer ein.
               </p>
-              <button className="btn btn-primary mt-4" onClick={() => setJahrDialog(true)}>
-                <Plus className="h-4 w-4" /> Schuljahr anlegen
+              <button className="btn btn-primary" onClick={() => setJahrDialog(true)}>
+                <Plus /> Schuljahr anlegen
               </button>
             </div>
           ) : (
             <>
-              <div className="mb-3 flex flex-wrap gap-1.5">
+              <div className="seg mb-3 flex-wrap">
                 {jahre.map((j) => (
                   <button
                     key={j.id}
-                    className={`btn min-h-[40px] ${j.id === aktiv ? 'btn-primary' : 'btn-ghost'}`}
+                    type="button"
+                    className="seg__knopf"
+                    aria-selected={j.id === aktiv}
                     onClick={() => setAktiv(j.id)}
                   >
                     {j.name}
-                    <span className="ml-1 text-[10px] opacity-70">{j.system === 'punkte' ? 'Punkte' : 'Noten'}</span>
+                    <span className="ml-1.5 text-[10px] font-medium opacity-70">
+                      {j.system === 'punkte' ? 'Punkte' : 'Noten'}
+                    </span>
                   </button>
                 ))}
               </div>
 
               {jahr && (
                 <>
-                  <div className="card mb-3 flex flex-wrap items-center gap-3 p-4">
-                    <div>
-                      <p className="label">Schnitt {jahr.name}</p>
-                      <p className="serif text-[26px] leading-none">{schnittAnzeigen(jahr.schnitt)}</p>
+                  <div className="mb-4 grid gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:items-stretch">
+                    <div className="kpi">
+                      <p className="kpi__wert kpi__wert--akzent">{schnittAnzeigen(jahr.schnitt)}</p>
+                      <p className="kpi__label">Schnitt {jahr.name}</p>
                     </div>
-                    <p className="ml-auto max-w-[15rem] text-right text-[10.5px] text-muted">
-                      {jahr.system === 'punkte'
-                        ? 'Punkte werden mit Note = 1 + (15 − Punkte) / 3 umgerechnet.'
-                        : 'Gewichteter Schnitt der Fächer, 1,0 ist die beste Note.'}
-                    </p>
-                    <button className="btn btn-ghost !px-2" onClick={() => void jahrLoeschen(jahr.id)} title="Schuljahr löschen">
-                      <Trash2 className="h-4 w-4" />
+                    <div className="kpi">
+                      <p className="kpi__wert">{jahr.faecher.length}</p>
+                      <p className="kpi__label">{jahr.faecher.length === 1 ? 'Fach' : 'Fächer'}</p>
+                    </div>
+                    <div className="kpi">
+                      <p className="kpi__wert">{jahr.faecher.reduce((n, f) => n + f.noten.length, 0)}</p>
+                      <p className="kpi__label">Einzelnoten</p>
+                    </div>
+                    <button
+                      className="iconbtn iconbtn--rand self-start"
+                      onClick={() => void jahrLoeschen(jahr.id)}
+                      title="Schuljahr löschen"
+                      aria-label="Schuljahr löschen"
+                    >
+                      <Trash2 />
                     </button>
                   </div>
+                  <p className="mb-3 text-[11px] text-muted">
+                    {jahr.system === 'punkte'
+                      ? 'Punkte werden mit Note = 1 + (15 − Punkte) / 3 umgerechnet.'
+                      : 'Gewichteter Schnitt der Fächer, 1,0 ist die beste Note.'}
+                  </p>
 
                   <div className="mb-2 flex items-center justify-between">
-                    <p className="label !mb-0">Fächer</p>
-                    <button className="btn btn-ghost !py-1.5" onClick={() => setFachDialog(true)}>
-                      <Plus className="h-3.5 w-3.5" /> Fach
+                    <p className="abschnitt-titel !mb-0">Fächer</p>
+                    <button className="btn btn-soft" onClick={() => setFachDialog(true)}>
+                      <Plus /> Fach
                     </button>
                   </div>
 
                   {jahr.faecher.length === 0 ? (
-                    <div className="card px-4 py-8 text-center text-[12px] text-muted">
-                      Noch keine Fächer. Leg das erste an — z. B. Netzwerktechnik oder Deutsch.
+                    <div className="leer">
+                      <div className="leer__titel">Noch keine Fächer</div>
+                      <p className="leer__satz">Leg das erste an — z. B. Netzwerktechnik oder Deutsch.</p>
+                      <button className="btn btn-primary" onClick={() => setFachDialog(true)}>
+                        <Plus /> Fach anlegen
+                      </button>
                     </div>
                   ) : (
                     <div className="space-y-2">
                       {jahr.faecher.map((fach) => (
-                        <div key={fach.id} className="card p-3">
-                          <div className="flex items-center gap-2">
+                        <div key={fach.id} className="card overflow-hidden">
+                          <div className="fach__kopf flex items-center gap-2 border-b border-[var(--line)] px-3 py-2">
                             <p className="min-w-0 flex-1 truncate text-[13px] font-semibold">{fach.name}</p>
-                            <span className="shrink-0 text-[13px] tabular-nums text-[var(--accent)]">
-                              {schnittAnzeigen(fach.schnitt)}
-                            </span>
-                            <button className="btn btn-ghost !px-2 !py-1" onClick={() => setNotenDialog(fach)} title="Note eintragen">
-                              <Plus className="h-3.5 w-3.5" />
+                            <span className="badge badge--accent tabular-nums">{schnittAnzeigen(fach.schnitt)}</span>
+                            <button
+                              className="iconbtn"
+                              onClick={() => setNotenDialog(fach)}
+                              title="Note eintragen"
+                              aria-label={`Note in ${fach.name} eintragen`}
+                            >
+                              <Plus />
                             </button>
                           </div>
                           {fach.noten.length === 0 ? (
-                            <p className="mt-1 text-[11px] text-muted">Noch keine Note.</p>
+                            <p className="px-3 py-3 text-[11px] text-muted">Noch keine Note.</p>
                           ) : (
-                            <ul className="mt-2 divide-y divide-[var(--line)]">
+                            <ul className="liste">
                               {fach.noten.map((note) => (
-                                <li key={note.id} className="flex items-center gap-2 py-1.5">
+                                <li key={note.id} className="liste__zeile !min-h-[44px]">
                                   <span className="min-w-0 flex-1">
                                     <span className="block truncate text-[12px]">{note.titel}</span>
                                     <span className="block text-[10.5px] text-muted">
@@ -255,11 +281,12 @@ export function NotenPage() {
                                   </span>
                                   <span className="shrink-0 text-[12px] tabular-nums">{noteAnzeigen(note.wert, jahr.system)}</span>
                                   <button
-                                    className="btn btn-ghost !px-1.5 !py-1"
+                                    className="iconbtn"
                                     onClick={() => void noteLoeschen(note.id)}
                                     title="Note löschen"
+                                    aria-label="Note löschen"
                                   >
-                                    <Trash2 className="h-3 w-3" />
+                                    <Trash2 />
                                   </button>
                                 </li>
                               ))}

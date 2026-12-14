@@ -1,5 +1,21 @@
-import { useState, type ReactNode } from 'react';
-import { Bell, BookOpen, CalendarDays, Files, GraduationCap, Inbox, LogOut, MessageCircle, Moon, Search, Settings, Sun, Trash2, Users } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  Bell,
+  BookOpen,
+  CalendarDays,
+  Files,
+  GraduationCap,
+  Inbox,
+  LogOut,
+  MessageCircle,
+  Moon,
+  MoreHorizontal,
+  Search,
+  Settings,
+  Sun,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { navigate } from '../App';
 
@@ -13,171 +29,271 @@ type Tab =
   | 'search'
   | 'trash'
   | 'users'
-  | 'einstellungen';
+  | 'einstellungen'
+  | 'benachrichtigungen';
 
-/** Gemeinsamer Rahmen: Serifenkopf, Pill-Navigation, helles/dunkles Design. */
+type Ziel = {
+  id: Tab;
+  label: string;
+  kurz: string;
+  icon: ReactNode;
+  hash: string;
+  gruppe: 'arbeit' | 'kommunikation' | 'ablage' | 'system';
+  adminOnly?: boolean;
+};
+
+const ZIELE: Ziel[] = [
+  { id: 'files', label: 'Dateien', kurz: 'Dateien', icon: <Files />, hash: '#/files', gruppe: 'arbeit' },
+  { id: 'kalender', label: 'Kalender', kurz: 'Kalender', icon: <CalendarDays />, hash: '#/kalender', gruppe: 'arbeit' },
+  { id: 'noten', label: 'Noten', kurz: 'Noten', icon: <GraduationCap />, hash: '#/noten', gruppe: 'arbeit' },
+  { id: 'berichtsheft', label: 'Berichtsheft', kurz: 'Bericht', icon: <BookOpen />, hash: '#/berichtsheft', gruppe: 'arbeit' },
+  { id: 'chat', label: 'Chat', kurz: 'Chat', icon: <MessageCircle />, hash: '#/chat', gruppe: 'kommunikation' },
+  { id: 'ablage', label: 'Sammelablage', kurz: 'Ablage', icon: <Inbox />, hash: '#/ablage', gruppe: 'ablage' },
+  { id: 'search', label: 'Suche', kurz: 'Suche', icon: <Search />, hash: '#/search', gruppe: 'ablage' },
+  { id: 'trash', label: 'Papierkorb', kurz: 'Papierkorb', icon: <Trash2 />, hash: '#/trash', gruppe: 'ablage' },
+  { id: 'einstellungen', label: 'Einstellungen', kurz: 'Einstellungen', icon: <Settings />, hash: '#/einstellungen', gruppe: 'system' },
+  { id: 'users', label: 'Nutzer', kurz: 'Nutzer', icon: <Users />, hash: '#/users', gruppe: 'system', adminOnly: true },
+];
+
+const GRUPPEN: Array<{ id: Ziel['gruppe']; label: string }> = [
+  { id: 'arbeit', label: 'Arbeit' },
+  { id: 'kommunikation', label: 'Austausch' },
+  { id: 'ablage', label: 'Finden' },
+  { id: 'system', label: 'System' },
+];
+
+/** Was direkt in der unteren Leiste steht; der Rest liegt hinter „Mehr". */
+const UNTEN: Tab[] = ['files', 'kalender', 'noten', 'chat'];
+
+function initialen(name?: string): string {
+  if (!name) return '?';
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((teil) => teil[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+/**
+ * Rahmen der App: Sidebar ab 1024 px, flache Kopfzeile, untere Leiste am Handy.
+ *
+ * Vorher lagen zehn Navigationspillen in der Kopfzeile — auf dem Handy
+ * scrollten sie waagerecht, auf dem Schreibtisch war die Leiste breiter als
+ * der Inhalt. Jetzt: feste Sidebar mit Gruppen, mobil fünf Ziele und ein
+ * „Mehr"-Blatt.
+ */
 export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
   const { user, logout } = useAuth();
   const [mehrOffen, setMehrOffen] = useState(false);
-  /*
-   * Das Design stand vorher nur im DOM: Der Wechsel brauchte `location.reload()`,
-   * weil React die Änderung sonst nicht mitbekam. Jetzt ist es Zustand — der
-   * Wechsel wirkt sofort, ohne die Seite neu zu laden (und ohne offene Dialoge
-   * zu verlieren).
-   */
   const [theme, setTheme] = useState<'light' | 'dark'>(
-    () => (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') || 'dark',
+    () => (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') || 'light',
   );
 
-  function toggleTheme() {
+  useEffect(() => {
+    setMehrOffen(false);
+  }, [tab]);
+
+  useEffect(() => {
+    if (!mehrOffen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMehrOffen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mehrOffen]);
+
+  function toggleTheme(): void {
     const next = theme === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('eduplanner.theme', next);
     setTheme(next);
   }
 
-  const tabs: Array<{ id: Tab; label: string; icon: ReactNode; hash: string; adminOnly?: boolean }> = [
-    { id: 'files', label: 'Dateien', icon: <Files className="h-3.5 w-3.5" />, hash: '#/files' },
-    { id: 'kalender', label: 'Kalender', icon: <CalendarDays className="h-3.5 w-3.5" />, hash: '#/kalender' },
-    { id: 'noten', label: 'Noten', icon: <GraduationCap className="h-3.5 w-3.5" />, hash: '#/noten' },
-    { id: 'chat', label: 'Chat', icon: <MessageCircle className="h-3.5 w-3.5" />, hash: '#/chat' },
-    { id: 'berichtsheft', label: 'Berichtsheft', icon: <BookOpen className="h-3.5 w-3.5" />, hash: '#/berichtsheft' },
-    { id: 'ablage', label: 'Ablage', icon: <Inbox className="h-3.5 w-3.5" />, hash: '#/ablage' },
-    { id: 'search', label: 'Suche', icon: <Search className="h-3.5 w-3.5" />, hash: '#/search' },
-    { id: 'trash', label: 'Papierkorb', icon: <Trash2 className="h-3.5 w-3.5" />, hash: '#/trash' },
-    { id: 'einstellungen', label: 'Einstellungen', icon: <Settings className="h-3.5 w-3.5" />, hash: '#/einstellungen' },
-    { id: 'users', label: 'Nutzer', icon: <Users className="h-3.5 w-3.5" />, hash: '#/users', adminOnly: true },
-  ];
-
-  const sichtbar = tabs.filter((t) => !t.adminOnly || user?.role === 'admin');
-  // Höchstens fünf Ziele in der unteren Leiste; der Rest liegt hinter „Mehr".
-  const direkt = sichtbar.length > 5 ? sichtbar.slice(0, 4) : sichtbar;
-  const weitere = sichtbar.length > 5 ? sichtbar.slice(4) : [];
+  const sichtbar = ZIELE.filter((z) => !z.adminOnly || user?.role === 'admin');
+  const aktuell = sichtbar.find((z) => z.id === tab) ?? sichtbar[0];
+  const unten = UNTEN.map((id) => sichtbar.find((z) => z.id === id)).filter(Boolean) as Ziel[];
+  const weitere = sichtbar.filter((z) => !UNTEN.includes(z.id));
 
   return (
-    <div className="flex h-full flex-col">
-      {/*
-       * Kopfzeile über die volle Breite — wie der Inhalt darunter.
-       *
-       * Vorher stand hier `mx-auto max-w-7xl`: Der Kopf war auf 1280 px
-       * begrenzt und mittig, während der Dateibereich und die Assistent-Spalte
-       * bis zum Fensterrand liefen. Auf breiten Bildschirmen endete die
-       * Kopfzeile dadurch sichtbar vor dem Inhalt.
-       */}
-      <header className="w-full border-b border-[var(--line)] bg-[var(--bg)] px-4 py-3">
-        <div className="flex w-full flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--accent-soft)]">
-              <Files className="h-4 w-4 text-[var(--accent)]" />
-            </div>
-            <div>
-              <p className="serif text-[19px] leading-tight">Education Planner</p>
-              <p className="text-[11px] text-muted">Unterlagen, Stundenplan und Noten</p>
-            </div>
-          </div>
+    <div className="app">
+      <aside className="sidebar" aria-label="Bereiche">
+        <a
+          className="marke"
+          href="#/files"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('#/files');
+          }}
+        >
+          <span className="marke__zeichen" aria-hidden="true">
+            <BookOpen strokeWidth={2.2} />
+          </span>
+          <span className="marke__text">
+            <span className="marke__name">Education</span>
+            <span className="marke__sub">Ausbildung und Studium</span>
+          </span>
+        </a>
 
-          <nav className="pill-nav ml-auto">
-            {sichtbar
-              .map((t) => (
-                <button key={t.id} className={`pill ${tab === t.id ? 'active' : ''}`} onClick={() => navigate(t.hash)}>
-                  {t.icon}
-                  <span className="hidden sm:inline">{t.label}</span>
-                </button>
-              ))}
-          </nav>
+        <nav className="nav">
+          {GRUPPEN.map((gruppe) => {
+            const punkte = sichtbar.filter((z) => z.gruppe === gruppe.id);
+            if (punkte.length === 0) return null;
+            return (
+              <div key={gruppe.id}>
+                <p className="nav__label">{gruppe.label}</p>
+                {punkte.map((ziel) => (
+                  <button
+                    key={ziel.id}
+                    type="button"
+                    className={`nav__punkt${tab === ziel.id ? ' is-active' : ''}`}
+                    onClick={() => navigate(ziel.hash)}
+                    aria-current={tab === ziel.id ? 'page' : undefined}
+                  >
+                    {ziel.icon}
+                    <span>{ziel.label}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
 
-          <div className="flex items-center gap-1.5">
-            <span className="hidden text-[11px] text-muted md:inline">{user?.name}</span>
+        <div className="sidebar__fuss">
+          <button className="konto" type="button" onClick={() => navigate('#/einstellungen')} title="Konto und Einstellungen">
+            <span className="avatar" aria-hidden="true">
+              {initialen(user?.name)}
+            </span>
+            <span className="konto__text">
+              <span className="konto__name">{user?.name ?? 'Konto'}</span>
+              <span className="konto__rolle">{user?.role === 'admin' ? 'Administrator' : 'Angemeldet'}</span>
+            </span>
+          </button>
+          <button className="iconbtn" onClick={toggleTheme} title={theme === 'dark' ? 'Helles Design' : 'Dunkles Design'}>
+            {theme === 'dark' ? <Sun /> : <Moon />}
+          </button>
+          <button className="iconbtn" onClick={logout} title="Abmelden">
+            <LogOut />
+          </button>
+        </div>
+      </aside>
+
+      <div className="haupt">
+        <header className="topbar">
+          <span className="topbar__weg">
+            <span className="nur-desktop-inline">Education</span>
+            <span className="nur-desktop-inline" aria-hidden="true">
+              /
+            </span>
+            <strong>{aktuell?.label ?? ''}</strong>
+          </span>
+
+          <div className="topbar__aktionen">
             <button
-              className="btn btn-ghost !px-2 !py-1.5"
+              className="iconbtn"
+              onClick={() => navigate('#/search')}
+              title="Suche"
+              aria-label="Suche"
+            >
+              <Search />
+            </button>
+            <button
+              className="iconbtn"
               onClick={() => navigate('#/benachrichtigungen')}
               title="Benachrichtigungen"
+              aria-label="Benachrichtigungen"
             >
-              <Bell className="h-4 w-4" />
+              <Bell />
             </button>
-            <button className="btn btn-ghost !px-2 !py-1.5" onClick={toggleTheme} title="Design wechseln">
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            <button
+              className="iconbtn nur-mobil"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Helles Design' : 'Dunkles Design'}
+              aria-label="Design wechseln"
+            >
+              {theme === 'dark' ? <Sun /> : <Moon />}
             </button>
-            <button className="btn btn-ghost !px-2 !py-1.5" onClick={logout} title="Abmelden">
-              <LogOut className="h-4 w-4" />
+            <button
+              className="iconbtn nur-mobil"
+              onClick={logout}
+              title="Abmelden"
+              aria-label="Abmelden"
+            >
+              <LogOut />
             </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <div className="app-inhalt min-h-0 flex-1 overflow-hidden">{children}</div>
+        <main className="inhalt">{children}</main>
+      </div>
 
-      <nav className="app-tabbar" aria-label="Education Planner Bereiche">
-        <div className="app-tabbar__row">
-          {direkt.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`app-tabbar__item${tab === t.id ? ' is-active' : ''}`}
-              onClick={() => {
-                setMehrOffen(false);
-                navigate(t.hash);
-              }}
-              aria-current={tab === t.id ? 'page' : undefined}
-            >
-              <span className="app-tabbar__icon">{t.icon}</span>
-              <span className="app-tabbar__text">{t.label}</span>
-            </button>
-          ))}
-
-          {weitere.length > 0 && (
-            <button
-              type="button"
-              className={`app-tabbar__item${weitere.some((t) => t.id === tab) ? ' is-active' : ''}`}
-              onClick={() => setMehrOffen((offen) => !offen)}
-              aria-expanded={mehrOffen}
-              aria-haspopup="menu"
-            >
-              <span className="app-tabbar__icon">
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="5" cy="12" r="1" />
-                  <circle cx="12" cy="12" r="1" />
-                  <circle cx="19" cy="12" r="1" />
-                </svg>
-              </span>
-              <span className="app-tabbar__text">Mehr</span>
-            </button>
-          )}
-        </div>
-
-        {mehrOffen && weitere.length > 0 && (
-          <div className="app-tabbar__mehr" role="menu">
-            {weitere.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="menuitem"
-                className={tab === t.id ? 'is-active' : undefined}
-                onClick={() => {
-                  setMehrOffen(false);
-                  navigate(t.hash);
-                }}
-              >
-                {t.icon}
-                <span>{t.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
+      <nav className="tabbar" aria-label="Bereiche">
+        {unten.map((ziel) => (
+          <button
+            key={ziel.id}
+            type="button"
+            className={`tabbar__punkt${tab === ziel.id ? ' is-active' : ''}`}
+            onClick={() => navigate(ziel.hash)}
+            aria-current={tab === ziel.id ? 'page' : undefined}
+          >
+            {ziel.icon}
+            <span>{ziel.kurz}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`tabbar__punkt${weitere.some((z) => z.id === tab) ? ' is-active' : ''}`}
+          onClick={() => setMehrOffen(true)}
+          aria-haspopup="dialog"
+        >
+          <MoreHorizontal />
+          <span>Mehr</span>
+        </button>
       </nav>
+
+      {mehrOffen && (
+        <div
+          className="sheet-huelle"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMehrOffen(false);
+          }}
+        >
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Weitere Bereiche">
+            <span className="sheet__griff" aria-hidden="true" />
+            <p className="sheet__titel">Weitere Bereiche</p>
+            <div className="sheet__liste">
+              {weitere.map((ziel) => (
+                <button
+                  key={ziel.id}
+                  type="button"
+                  className="sheet__punkt"
+                  onClick={() => navigate(ziel.hash)}
+                >
+                  {ziel.icon}
+                  <span>{ziel.label}</span>
+                </button>
+              ))}
+              <button type="button" className="sheet__punkt" onClick={toggleTheme}>
+                {theme === 'dark' ? <Sun /> : <Moon />}
+                <span>{theme === 'dark' ? 'Helles Design' : 'Dunkles Design'}</span>
+              </button>
+              <button type="button" className="sheet__punkt" onClick={logout}>
+                <LogOut />
+                <span>Abmelden</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
+/**
+ * Seitenkopf — eine Überschrift, ein Satz, die Aktion rechts.
+ * Ersetzt die frühere Variante mit gesperrter Serifenzeile über dem Titel.
+ */
 export function PageHead({
   eyebrow,
   title,
@@ -190,22 +306,52 @@ export function PageHead({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <header className="seite__kopf">
       <div>
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-        <h1 className="serif mt-0.5 text-2xl leading-tight sm:text-[28px]">{title}</h1>
-        {hint && <p className="mt-1 text-[12px] text-muted">{hint}</p>}
+        <h1 className="seite__titel">{title}</h1>
+        {hint && <p className="seite__satz">{hint}</p>}
       </div>
-      {action}
+      {action && <div className="seite__aktionen">{action}</div>}
+    </header>
+  );
+}
+
+/** Seite mit eigenem Scrollbereich — Standard für alle Nicht-Editor-Seiten. */
+export function Seite({
+  eyebrow,
+  titel,
+  satz,
+  aktion,
+  breit,
+  eng,
+  children,
+}: {
+  eyebrow?: string;
+  titel: string;
+  satz?: string;
+  aktion?: ReactNode;
+  breit?: boolean;
+  eng?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="seite scroll-thin">
+      <div
+        className={`seite__innen${breit ? ' seite__innen--breit' : ''}${eng ? ' seite__innen--eng' : ''}`}
+      >
+        <PageHead eyebrow={eyebrow} title={titel} hint={satz} action={aktion} />
+        {children}
+      </div>
     </div>
   );
 }
 
 export function EmptyState({ title, hint, action }: { title: string; hint: string; action?: ReactNode }) {
   return (
-    <div className="card flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
-      <p className="serif text-lg">{title}</p>
-      <p className="max-w-sm text-[12px] text-muted">{hint}</p>
+    <div className="leer">
+      <div className="leer__titel">{title}</div>
+      <p className="leer__satz">{hint}</p>
       {action}
     </div>
   );
