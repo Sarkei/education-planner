@@ -48,6 +48,7 @@ const masse = `
     sidebar: null,
     tabbar: null,
     kleineZiele: [],
+    kleineZieleMaus: [],
     kontrastFehler: [],
     ueberlappung: [],
   };
@@ -69,13 +70,19 @@ const masse = `
     return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0.05;
   };
 
-  // Trefferflächen: alles, was klickbar ist und Text oder Icon trägt
+  // Trefferflächen: alles, was klickbar ist und Text oder Icon trägt.
+  // 44 px gilt für Touch; am Mauszeiger ist der Baum seit 3.0.2 bewusst dicht
+  // (Zeile 24 px), dort zählt nur, dass nichts unter 24 px bleibt.
+  const grob = window.matchMedia('(pointer: coarse)').matches;
   for (const el of document.querySelectorAll('button, a[href], [role="button"]')) {
     if (!sichtbar(el)) continue;
     const r = el.getBoundingClientRect();
     if (r.height < 44 - 1 || r.width < 24) {
       const text = (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 28);
-      if (text) ergebnis.kleineZiele.push(text + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+      if (text) {
+        const ziel = grob ? ergebnis.kleineZiele : ergebnis.kleineZieleMaus;
+        ziel.push(text + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+      }
     }
   }
 

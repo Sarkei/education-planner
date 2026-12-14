@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.0.2] — 14.12.2026
+
+### Geändert
+- Hauptansicht zeigt nur noch die Dateien des gewählten Ordners. Die Unterordner standen dort
+  bis 3.0.1 zusätzlich als Kacheln, obwohl sie im Baum direkt daneben stehen.
+- Der Pfad oben ist klickbar: „Alle Dateien" und jeder Ordnername führt zurück bzw. tiefer,
+  damit die Ordner auch ohne Kacheln erreichbar sind.
+- Dateibaum deutlich dichter: Zeile 24 statt 44 px, Einzug 10 statt 14 px je Ebene, kleinerer
+  Klappknopf. Auf Touch-Geräten bleibt die Zeile bei 44 px.
+
 ## [3.0.1] — 14.12.2026
 
 ### Behoben

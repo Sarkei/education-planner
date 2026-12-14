@@ -37,7 +37,7 @@ export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, on
         <div key={node.id}>
           <div
             className={`tree-row ${selectedId === node.id ? 'active' : ''} ${dropTarget === node.id ? 'drop-target' : ''}`}
-            style={{ paddingLeft: 6 + depth * 14 }}
+            style={{ paddingLeft: 4 + depth * 10 }}
             draggable
             onDragStart={(e) => {
               e.dataTransfer.setData('text/plain', node.id);
@@ -70,7 +70,7 @@ export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, on
             {node.kind === 'folder' ? (
               <button
                 type="button"
-                className="flex h-11 w-8 shrink-0 items-center justify-center rounded hover:bg-[var(--surface-2)]"
+                className={`tree-klappe ${isOpen ? 'is-offen' : ''}`}
                 title={isOpen ? 'Zuklappen' : 'Aufklappen'}
                 aria-label={isOpen ? 'Zuklappen' : 'Aufklappen'}
                 onClick={(e) => {
@@ -78,10 +78,10 @@ export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, on
                   toggle(node.id);
                 }}
               >
-                <ChevronRight className={`h-3.5 w-3.5 text-muted transition ${isOpen ? 'rotate-90' : ''}`} />
+                <ChevronRight aria-hidden="true" />
               </button>
             ) : (
-              <span className="w-3.5 shrink-0" />
+              <span className="tree-klappe--leer" aria-hidden="true" />
             )}
             {node.kind === 'folder' ? (
               isOpen ? <FolderOpen className="h-4 w-4 shrink-0 text-[var(--accent)]" /> : <Folder className="h-4 w-4 shrink-0 text-[var(--accent)]" />

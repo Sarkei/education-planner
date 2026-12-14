@@ -928,19 +928,26 @@ a.liste__zeile:hover {
 }
 
 /* --- 5. Baum ---------------------------------------------------------- */
+/*
+ * Dichte Zeilen: 24 px hoch, 10 px Einzug je Ebene. Bis 3.0.1 war die Zeile
+ * durch den 44-px-Klappknopf auf 44 px aufgeblasen und der Einzug 14 px — bei
+ * einem Ordnerbaum mit fünf Ebenen sah man kaum noch Ordner. Nur auf Touch
+ * (Zeiger grob) wächst die Zeile wieder auf die 44-px-Trefferfläche.
+ */
 .tree-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
-  min-height: 34px;
-  padding: 4px 8px;
+  min-height: 24px;
+  padding: 1px 6px;
   border: 0;
   border-radius: var(--rad-sm);
   background: transparent;
   color: var(--ink);
   font: inherit;
   font-size: var(--t-s);
+  line-height: 1.35;
   text-align: left;
   cursor: pointer;
   transition: background var(--t-schnell) var(--kurve);
@@ -954,6 +961,61 @@ a.liste__zeile:hover {
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-weight: 600;
+}
+
+.tree-klappe {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rad-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tree-klappe:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.tree-klappe svg {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--t-schnell) var(--kurve);
+}
+
+.tree-klappe.is-offen svg {
+  transform: rotate(90deg);
+}
+
+/* Platzhalter für Dateien: gleiche Breite, damit die Namen eine Kante bilden. */
+.tree-klappe--leer {
+  display: block;
+  flex: none;
+  width: 16px;
+}
+
+@media (pointer: coarse) {
+  .tree-row {
+    min-height: var(--ziel);
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  /* Der Klappknopf füllt die Zeilenhöhe — so bleibt die 44-px-Trefferfläche. */
+  .tree-klappe {
+    align-self: stretch;
+    width: 32px;
+    height: auto;
+  }
+
+  .tree-klappe--leer {
+    width: 32px;
+  }
 }
 
 .tree-row.drop-target,
@@ -1188,6 +1250,73 @@ a.liste__zeile:hover {
 }
 
 /* --- Dateibereich ----------------------------------------------------- */
+/* Pfadleiste über der Dokumentfläche: jeder Schritt anklickbar. */
+.pfad {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pfad__teil {
+  min-width: 0;
+  max-width: 16rem;
+  min-height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 3px;
+  border: 0;
+  border-radius: var(--rad-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+
+.pfad__teil:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.pfad__teil[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.pfad__trenner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+@media (pointer: coarse) {
+  .pfad__teil {
+    min-height: var(--ziel);
+    padding: 0 6px;
+    font-size: var(--t-s);
+  }
+}
+
+/*
+ * Am Handy ist für eine ganze Kette kein Platz — dort steht nur der aktuelle
+ * Ordner, hoch geht es über den Baum („Baum öffnen" sitzt direkt daneben).
+ * Damit der Name nicht abgeschnitten wird, fallen Ordner-Symbol und das Wort
+ * „Neu" weg; der Knopf bleibt als Plus mit 44 px stehen.
+ */
+@media (max-width: 639px) {
+  .pfad__teil:not([aria-current='page']),
+  .pfad__trenner,
+  .dateikopf .datei-icon,
+  .dateikopf__wort {
+    display: none;
+  }
+}
+
 .abschnitt-titel {
   display: flex;
   align-items: center;
@@ -1198,52 +1327,6 @@ a.liste__zeile:hover {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-.ordner-kachel {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--rad);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--t-schnell) var(--kurve), border-color var(--t-schnell) var(--kurve);
-}
-
-.ordner-kachel:hover {
-  background: var(--surface-2);
-  border-color: var(--accent);
-}
-
-.ordner-kachel__icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--rad-sm);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.ordner-kachel__icon svg {
-  width: 16px;
-  height: 16px;
-}
-
-.ordner-kachel__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--t-s);
-  font-weight: 550;
 }
 
 .datei-icon {

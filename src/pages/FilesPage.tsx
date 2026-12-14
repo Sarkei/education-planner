@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChevronRight,
   Folder,
   FolderOpen,
   FolderUp,
@@ -221,6 +222,13 @@ export function FilesPage() {
       else next.add(id);
       return next;
     });
+  }
+
+  /** Ordner über den Pfad oben anspringen; im Baum klappt er mit auf. */
+  function waehleOrdner(node: NodeItem) {
+    setSelectedFolder(node.id);
+    setExpanded((prev) => new Set(prev).add(node.id));
+    setDrawerOpen(false);
   }
 
   function openNode(node: NodeItem) {
@@ -707,13 +715,13 @@ export function FilesPage() {
             ) : (
               <>
                 {/*
-                 * Inhalt des gewählten Ordners.
+                 * Inhalt des gewählten Ordners — seit 3.0.2 nur noch die Dateien.
                  *
-                 * Vorher stand hier nur der Ordnername und ein Hilfetext — man sah
-                 * nie, was drin liegt. Bei importierten Ordnerbäumen (hundert Dateien
-                 * über viele Ebenen) war damit nicht erkennbar, ob überhaupt Dateien
-                 * angekommen sind. Jetzt: Ordner als Kacheln, Dateien als Liste mit
-                 * Name, Größe und Datum; Doppelklick bzw. Tipp öffnet.
+                 * Die Unterordner standen bis 3.0.1 zusätzlich als Kacheln hier,
+                 * obwohl sie im Baum links direkt darüber stehen. Doppelt, und bei
+                 * tiefen Bäumen unübersichtlich. Jetzt führt der Baum (und der
+                 * klickbare Pfad oben) durch die Ordner, hier stehen nur Dateien
+                 * mit Name, Größe und Datum; Tipp bzw. Klick öffnet.
                  */}
                 <div className="flex h-full min-h-0 flex-col">
                   {/*
@@ -721,7 +729,7 @@ export function FilesPage() {
                    * Dokumentfläche. Baum-Schalter und Assistent sitzen mit drin,
                    * damit nicht wieder eine zweite Leiste entsteht.
                    */}
-                  <div className="flex min-w-0 items-center gap-2 border-b border-[var(--line)] px-2 py-1.5">
+                  <div className="dateikopf flex min-w-0 items-center gap-2 border-b border-[var(--line)] px-2 py-1.5">
                     <button
                       className="iconbtn md:hidden"
                       onClick={() => setDrawerOpen(true)}
@@ -741,11 +749,39 @@ export function FilesPage() {
                     <span className="datei-icon" aria-hidden="true">
                       <FolderOpen />
                     </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-semibold">{selectedFolder ? currentTitle : 'Alle Dateien'}</p>
-                      <p className="text-[11px] text-muted tabular-nums">
-                        {inhalt.ordner.length} {inhalt.ordner.length === 1 ? 'Ordner' : 'Ordner'} · {inhalt.dateien.length}{' '}
-                        {inhalt.dateien.length === 1 ? 'Datei' : 'Dateien'}
+                    <div className="min-w-0 flex-1">
+                      {/*
+                       * Pfad statt bloßem Ordnernamen: Die Unterordner stehen seit
+                       * 3.0.2 nur noch im Baum. Damit man trotzdem wieder hochkommt,
+                       * ist hier jeder Schritt anklickbar — „Alle Dateien" eingeschlossen.
+                       */}
+                      <nav className="pfad" aria-label="Pfad">
+                        <button
+                          type="button"
+                          className="pfad__teil"
+                          aria-current={selectedFolder ? undefined : 'page'}
+                          onClick={() => setSelectedFolder(null)}
+                        >
+                          Alle Dateien
+                        </button>
+                        {breadcrumb.map((teil, index) => (
+                          <Fragment key={teil.id}>
+                            <ChevronRight className="pfad__trenner" aria-hidden="true" />
+                            <button
+                              type="button"
+                              className="pfad__teil"
+                              aria-current={index === breadcrumb.length - 1 ? 'page' : undefined}
+                              onClick={() => waehleOrdner(teil)}
+                              title={teil.name}
+                            >
+                              {teil.name}
+                            </button>
+                          </Fragment>
+                        ))}
+                      </nav>
+                      <p className="truncate text-[11px] text-muted tabular-nums">
+                        {inhalt.dateien.length} {inhalt.dateien.length === 1 ? 'Datei' : 'Dateien'}
+                        {inhalt.ordner.length > 0 && ` · ${inhalt.ordner.length} Unterordner`}
                       </p>
                     </div>
                     <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -754,25 +790,43 @@ export function FilesPage() {
                         onClick={() => setAktionenOffen(true)}
                         aria-haspopup="dialog"
                       >
-                        <Plus /> Neu
+                        <Plus />
+                        <span className="dateikopf__wort">Neu</span>
                       </button>
                       <AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />
                     </div>
                   </div>
 
                   <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
-                    {inhalt.ordner.length === 0 && inhalt.dateien.length === 0 ? (
+                    {inhalt.dateien.length === 0 ? (
                       <div className="leer">
                         <div className="leer__icon" aria-hidden="true">
-                          <FolderPlus />
+                          {inhalt.ordner.length > 0 ? <Folder /> : <FolderPlus />}
                         </div>
-                        <div className="leer__titel">Hier liegt noch nichts</div>
+                        <div className="leer__titel">
+                          {inhalt.ordner.length > 0 ? 'Keine Dateien in diesem Ordner' : 'Hier liegt noch nichts'}
+                        </div>
                         <p className="leer__satz">
-                          Leg die erste Datei an oder zieh eine ins Fenster — sie landet in „{selectedFolder ? currentTitle : 'Alle Dateien'}".
+                          {inhalt.ordner.length > 0 ? (
+                            <>
+                              Die {inhalt.ordner.length} Unterordner stehen im Baum links — dort aufklappen, um
+                              weiterzugehen.
+                            </>
+                          ) : (
+                            <>
+                              Leg die erste Datei an oder zieh eine ins Fenster — sie landet in „
+                              {selectedFolder ? currentTitle : 'Alle Dateien'}“.
+                            </>
+                          )}
                         </p>
                         {/* Der Weg zum Anlegen lag nur im Rechtsklick-Menü und im Seiten-Drawer.
                             Auf dem Handy gibt es keinen Rechtsklick — hier steht er direkt. */}
                         <div className="seite__aktionen">
+                          {inhalt.ordner.length > 0 && (
+                            <button className="btn nur-mobil" onClick={() => setDrawerOpen(true)}>
+                              <PanelLeftOpen /> Baum öffnen
+                            </button>
+                          )}
                           <button
                             className="btn btn-primary"
                             onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
@@ -785,55 +839,28 @@ export function FilesPage() {
                         </div>
                       </div>
                     ) : (
-                      <div className="space-y-4">
-                        {inhalt.ordner.length > 0 && (
-                          <div>
-                            <p className="abschnitt-titel">
-                              Ordner <span className="badge">{inhalt.ordner.length}</span>
-                            </p>
-                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                              {inhalt.ordner.map((o) => (
-                                <button key={o.id} className="ordner-kachel" onClick={() => openNode(o)} title={o.name}>
-                                  <span className="ordner-kachel__icon" aria-hidden="true">
-                                    <Folder />
-                                  </span>
-                                  <span className="ordner-kachel__name">{o.name}</span>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {inhalt.dateien.length > 0 && (
-                          <div>
-                            <p className="abschnitt-titel">
-                              Dateien <span className="badge">{inhalt.dateien.length}</span>
-                            </p>
-                            <ul className="liste card overflow-hidden">
-                              {inhalt.dateien.map((f) => (
-                                <li key={f.id}>
-                                  <button className="liste__zeile" onClick={() => openNode(f)}>
-                                    <span className="datei-icon" aria-hidden="true">
-                                      <FileText />
-                                    </span>
-                                    <span className="list__haupt">
-                                      <span className="list__titel">{f.name}</span>
-                                      <span className="list__neben">
-                                        {groesseText(f.size)} ·{' '}
-                                        {new Date(f.updatedAt).toLocaleDateString('de-DE', {
-                                          day: '2-digit',
-                                          month: '2-digit',
-                                          year: 'numeric',
-                                        })}
-                                      </span>
-                                    </span>
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
+                      <ul className="liste card overflow-hidden">
+                        {inhalt.dateien.map((f) => (
+                          <li key={f.id}>
+                            <button className="liste__zeile" onClick={() => openNode(f)}>
+                              <span className="datei-icon" aria-hidden="true">
+                                <FileText />
+                              </span>
+                              <span className="list__haupt">
+                                <span className="list__titel">{f.name}</span>
+                                <span className="list__neben">
+                                  {groesseText(f.size)} ·{' '}
+                                  {new Date(f.updatedAt).toLocaleDateString('de-DE', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    year: 'numeric',
+                                  })}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
                 </div>
