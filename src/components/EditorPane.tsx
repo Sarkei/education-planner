@@ -341,7 +341,12 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
   }
 
   const canEdit = node.permission !== 'view';
-  const darfBearbeiten = canEdit && !mobil;
+  /*
+   * Office bleibt am Handy nur lesend (ONLYOFFICE braucht dort zu viel Platz),
+   * PDF-Anmerkungen dagegen gehen auch am Finger: Text tippen, mit dem Stift
+   * schreiben, markieren. Deshalb entscheidet dort allein das Schreibrecht.
+   */
+  const darfBearbeiten = canEdit;
 
   return (
     <div className="flex h-full min-w-0 flex-col">
@@ -356,7 +361,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
             {node.name}
           </p>
           <p className="truncate text-[10.5px] text-muted">
-            {canEdit && (!mobil || isText) ? 'bearbeitbar' : 'nur ansehen'} · Version {node.version}
+            {canEdit && (!mobil || isText || isPdf) ? 'bearbeitbar' : 'nur ansehen'} · Version {node.version}
             {node.permission !== 'owner' ? ' · geteilt' : ''}
           </p>
         </div>

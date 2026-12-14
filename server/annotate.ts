@@ -22,6 +22,9 @@ import { sicher } from './async-router';
  */
 export const annotateRouter = sicher(Router());
 
+/** Zeilenabstand als Vielfaches der Schriftgröße — muss zur Vorschau im Browser passen. */
+const ZEILENHOEHE = 1.3;
+
 const punkt = z.object({ x: z.number(), y: z.number() });
 
 const strichSchema = z.object({
@@ -159,16 +162,26 @@ annotateRouter.post('/:id/annotate', requireAuth, async (req: AuthRequest, res) 
       }
 
       for (const t of auftrag.texte) {
-        const zeile = kuerze(font, t.text.replace(/\s+/g, ' ').trim(), t.groesse, Math.max(20, width - t.x - 4));
-        blatt.drawText(zeile, {
-          x: Math.min(Math.max(t.x, 0), width),
-          // drawText setzt die Grundlinie — die Eingabe meint die Oberkante.
-          y: Math.min(Math.max(height - t.y - t.groesse, 0), height),
-          size: t.groesse,
-          font,
-          color: farbe(t.farbe),
+        const links = Math.min(Math.max(t.x, 0), width);
+        /*
+         * Mehrzeilig: der Browser bricht den Text vor dem Senden um, hier wird
+         * Zeile für Zeile gesetzt. `ZEILENHOEHE` ist derselbe Faktor wie in der
+         * Vorschau (1,3 der Schriftgröße), damit Umbrüche zusammenfallen.
+         */
+        t.text.split('\n').forEach((zeile, i) => {
+          if (!zeile.trim()) return;
+          const passt = kuerze(font, zeile, t.groesse, Math.max(20, width - links - 4));
+          const oben = t.y + i * t.groesse * ZEILENHOEHE;
+          blatt.drawText(passt, {
+            x: links,
+            // drawText setzt die Grundlinie — die Eingabe meint die Oberkante.
+            y: Math.min(Math.max(height - oben - t.groesse * 0.9, 0), height),
+            size: t.groesse,
+            font,
+            color: farbe(t.farbe),
+          });
+          geschrieben++;
         });
-        geschrieben++;
       }
     }
 

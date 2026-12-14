@@ -1798,3 +1798,215 @@ a.liste__zeile:hover {
     font-size: 11px;
   }
 }
+
+/* --- 12. PDF-Werkzeuge ------------------------------------------------ */
+/* Leiste über dem Blatt: Werkzeuge, Farben, Stärken, Verlauf, Speichern.
+   Sie liegt außerhalb des Scrollbereichs, damit sie beim Blättern stehen bleibt. */
+.pdf-leiste {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* Die Werkzeuggruppe scrollt waagerecht, statt umzubrechen: sonst ändert die
+   Leiste beim Werkzeugwechsel ihre Höhe und das Blatt springt unter dem Cursor
+   weg. „Speichern" bleibt außerhalb der Spur und damit immer sichtbar. */
+.pdf-leiste__rolle {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.pdf-leiste__speichern {
+  flex: none;
+  min-height: 34px;
+}
+
+.pdf-leiste__gruppe {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pdf-leiste__trenner {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+.pdf-leiste__zaehler {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: var(--rad-pill);
+  background: var(--on-accent);
+  color: var(--accent);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+
+.pdf-werkzeug {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--rad-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--t-s);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pdf-werkzeug svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.pdf-werkzeug:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.pdf-werkzeug[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pdf-werkzeug:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pdf-farbe,
+.pdf-staerke {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--rad-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.pdf-farbe:hover,
+.pdf-staerke:hover {
+  background: var(--surface-2);
+}
+
+.pdf-farbe[aria-pressed='true'],
+.pdf-staerke[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pdf-farbe__punkt {
+  width: 18px;
+  height: 18px;
+  border: 1px solid oklch(0 0 0 / 0.18);
+  border-radius: 50%;
+}
+
+.pdf-staerke__punkt {
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+/* Eingabefeld auf dem Blatt: sieht aus wie der Text, der später im PDF steht */
+.pdf-editor {
+  display: block;
+  padding: 2px 4px;
+  border: 1px dashed var(--accent);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.92);
+  color: inherit;
+  font-family: Helvetica, Arial, sans-serif;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  box-shadow: 0 4px 14px oklch(0 0 0 / 0.14);
+}
+
+.pdf-editor::placeholder {
+  color: oklch(0.55 0.02 285);
+}
+
+.pdf-editor__kasten {
+  position: absolute;
+  z-index: 20;
+}
+
+.pdf-editor__aktionen {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.pdf-editor__knopf {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: var(--t-xs);
+}
+
+.pdf-editor__hilfe {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .pdf-werkzeug {
+    height: 44px;
+  }
+
+  .pdf-editor__knopf {
+    min-height: 44px;
+  }
+
+  /* Auf dem Finger gibt es keine Tastatur mit Shift — die Knöpfe reichen. */
+  .pdf-editor__hilfe {
+    display: none;
+  }
+
+  .pdf-farbe,
+  .pdf-staerke {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 559px) {
+  .pdf-werkzeug__text {
+    display: none;
+  }
+
+  .pdf-werkzeug {
+    padding: 0 8px;
+  }
+}

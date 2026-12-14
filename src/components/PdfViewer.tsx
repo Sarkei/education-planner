@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Loader2, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
 import { api } from '../lib/api';
-import { PdfZeichnen, type SeitenAnmerkungen } from './PdfZeichnen';
+import { LEER, PdfZeichnen, type SeitenAnmerkungen, type Werkzeug } from './PdfZeichnen';
+import {
+  MARKER_FARBEN,
+  MARKER_STAERKEN,
+  PdfWerkzeuge,
+  STIFT_FARBEN,
+  STIFT_STAERKEN,
+  TEXT_GROESSEN,
+} from './PdfWerkzeuge';
 
 /**
  * PDF-Ansicht mit pdf.js auf einer Leinwand.
@@ -98,6 +106,21 @@ export function PdfViewer({
   const [seitenGroesse, setSeitenGroesse] = useState({ breite: 0, hoehe: 0, skala: 1 });
   /** Anmerkungen je Seite; gespeichert wird in PDF-Punkten. */
   const [anmerkungen, setAnmerkungen] = useState<Record<number, SeitenAnmerkungen>>({});
+  /**
+   * Spiegel des Stands für die Rückgängig-Kette. Ohne ihn müsste jeder Aufruf
+   * den Stand aus einer Closure nehmen, die beim Zeichnen längst veraltet ist —
+   * dann überschreibt ein schneller Strich den vorigen.
+   */
+  const anmerkungenStand = useRef<Record<number, SeitenAnmerkungen>>({});
+  const verlauf = useRef<Array<Record<number, SeitenAnmerkungen>>>([]);
+  const zukunft = useRef<Array<Record<number, SeitenAnmerkungen>>>([]);
+  /** Damit die Knöpfe „Rückgängig/Wiederholen" dem Verlauf folgen. */
+  const [kannZurueck, setKannZurueck] = useState(false);
+  const [kannVor, setKannVor] = useState(false);
+  const [werkzeug, setWerkzeug] = useState<Werkzeug>('auswahl');
+  const [farbe, setFarbe] = useState(STIFT_FARBEN[0]);
+  const [staerke, setStaerke] = useState(STIFT_STAERKEN[0]);
+  const [textGroesse, setTextGroesse] = useState(TEXT_GROESSEN[1]);
   const [speichert, setSpeichert] = useState(false);
   /** Erhöht sich nach dem Speichern: Datei neu laden, Zeichnung verwerfen. */
   const [stand, setStand] = useState(0);
@@ -232,6 +255,93 @@ export function PdfViewer({
     [dok],
   );
 
+  /** Meldet den Knöpfen, ob es vor und zurück etwas gibt. */
+  function standMelden() {
+    setKannZurueck(verlauf.current.length > 0);
+    setKannVor(zukunft.current.length > 0);
+  }
+
+  /** Einen Schritt in den Rückgängig-Verlauf legen (ganzer Strich, ganze Radierfahrt). */
+  function merken() {
+    verlauf.current.push(anmerkungenStand.current);
+    if (verlauf.current.length > 60) verlauf.current.shift();
+    zukunft.current = [];
+  }
+
+  /**
+   * Anmerkungen dieser Seite ändern.
+   *
+   * `mitVerlauf: false` gilt für Zwischenschritte einer Bewegung (ein Strich
+   * wächst bei jedem Messpunkt) — dort wird nur einmal am Anfang gemerkt.
+   * Gibt die Änderungsfunktion denselben Stand zurück, ist nichts passiert und
+   * der Verlauf bleibt unberührt.
+   */
+  function aendereSeite(f: (alt: SeitenAnmerkungen) => SeitenAnmerkungen, mitVerlauf = true) {
+    const gesamt = anmerkungenStand.current;
+    const altSeite = gesamt[seite] ?? LEER;
+    const neuSeite = f(altSeite);
+    if (neuSeite === altSeite) return;
+    if (mitVerlauf) merken();
+    const neu = { ...gesamt, [seite]: neuSeite };
+    anmerkungenStand.current = neu;
+    setAnmerkungen(neu);
+    if (mitVerlauf) standMelden();
+  }
+
+  const zurueck = useCallback(() => {
+    const vorher = verlauf.current.pop();
+    if (!vorher) return;
+    zukunft.current.push(anmerkungenStand.current);
+    anmerkungenStand.current = vorher;
+    setAnmerkungen(vorher);
+    standMelden();
+  }, []);
+
+  const vor = useCallback(() => {
+    const naechster = zukunft.current.pop();
+    if (!naechster) return;
+    verlauf.current.push(anmerkungenStand.current);
+    anmerkungenStand.current = naechster;
+    setAnmerkungen(naechster);
+    standMelden();
+  }, []);
+
+  /** Farben und Stärken passend zum Werkzeug: ein Marker in Tinte wäre ein Balken. */
+  function waehleWerkzeug(w: Werkzeug) {
+    setWerkzeug(w);
+    if (w === 'marker') {
+      if (!MARKER_FARBEN.includes(farbe)) setFarbe(MARKER_FARBEN[0]);
+      if (!MARKER_STAERKEN.includes(staerke)) setStaerke(MARKER_STAERKEN[1]);
+    } else {
+      if (!STIFT_FARBEN.includes(farbe)) setFarbe(STIFT_FARBEN[0]);
+      if (w === 'stift' && !STIFT_STAERKEN.includes(staerke)) setStaerke(STIFT_STAERKEN[1]);
+    }
+  }
+
+  // Tastatur: Strg+Z / Strg+Shift+Z und Esc. In einem Eingabefeld gilt das
+  // eigene Rückgängig des Feldes — deshalb dort nicht eingreifen.
+  useEffect(() => {
+    if (!darfBearbeiten) return;
+    function taste(e: KeyboardEvent) {
+      const ziel = e.target as HTMLElement | null;
+      if (ziel && (ziel.tagName === 'TEXTAREA' || ziel.tagName === 'INPUT')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) vor();
+        else zurueck();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        vor();
+        return;
+      }
+      if (e.key === 'Escape') setWerkzeug('auswahl');
+    }
+    window.addEventListener('keydown', taste);
+    return () => window.removeEventListener('keydown', taste);
+  }, [darfBearbeiten, vor, zurueck]);
+
   /**
    * Anmerkungen ins PDF schreiben lassen.
    *
@@ -240,6 +350,9 @@ export function PdfViewer({
    * Datei neu geladen, damit das Ergebnis zu sehen ist; die Zeichnung im
    * Browser wird verworfen, weil sie jetzt im PDF steckt.
    */
+  /** Seiten, auf denen etwas offen ist — Zahl am Speichern-Knopf. */
+  const geaenderteSeiten = Object.values(anmerkungen).filter((a) => a.striche.length || a.texte.length).length;
+
   async function speichereAnmerkungen() {
     const seiten = Object.entries(anmerkungen)
       .map(([nr, a]) => ({ seite: Number(nr), striche: a.striche, texte: a.texte }))
@@ -251,7 +364,12 @@ export function PdfViewer({
       const antwort = await api<{ anmerkungen: number; version: number }>(`/nodes/${nodeId}/annotate`, {
         body: { seiten },
       });
+      // Jetzt steckt alles im PDF — Zeichenebene und Verlauf leeren.
+      anmerkungenStand.current = {};
+      verlauf.current = [];
+      zukunft.current = [];
       setAnmerkungen({});
+      standMelden();
       setStand((s) => s + 1);
       setHinweis(`${antwort.anmerkungen} Anmerkung(en) ins PDF geschrieben · Version ${antwort.version}`);
     } catch (e) {
@@ -283,6 +401,28 @@ export function PdfViewer({
           </button>
         </p>
       )}
+      {dok && darfBearbeiten && !fehler && (
+        <PdfWerkzeuge
+          werkzeug={werkzeug}
+          setWerkzeug={waehleWerkzeug}
+          farbe={farbe}
+          setFarbe={setFarbe}
+          staerke={staerke}
+          setStaerke={setStaerke}
+          textGroesse={textGroesse}
+          setTextGroesse={setTextGroesse}
+          zurueck={zurueck}
+          vor={vor}
+          kannZurueck={kannZurueck}
+          kannVor={kannVor}
+          seiteLeeren={() => aendereSeite(() => LEER)}
+          onSpeichern={() => void speichereAnmerkungen()}
+          speichert={speichert}
+          anzahl={geaenderteSeiten}
+          darfBearbeiten={darfBearbeiten}
+        />
+      )}
+
       <div className="flex flex-1 items-start justify-center overflow-auto p-4">
         {laedt && !dok ? (
           <div className="flex items-center gap-2 self-center text-[12px] text-muted">
@@ -301,10 +441,13 @@ export function PdfViewer({
                   hoehe={seitenGroesse.hoehe}
                   skala={seitenGroesse.skala}
                   seite={seite}
-                  anmerkungen={anmerkungen}
-                  setAnmerkungen={setAnmerkungen}
-                  onSpeichern={() => void speichereAnmerkungen()}
-                  speichert={speichert}
+                  eigene={anmerkungen[seite] ?? LEER}
+                  aendere={aendereSeite}
+                  merken={merken}
+                  werkzeug={werkzeug}
+                  farbe={farbe}
+                  staerke={staerke}
+                  textGroesse={textGroesse}
                   darfBearbeiten={darfBearbeiten}
                   stand={stand}
                 />

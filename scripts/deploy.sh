@@ -36,5 +36,17 @@ docker run --rm -v "$APP_DIR:/ziel" -v "$BAU_DIR/dist:/dist:ro" -v "$BAU_DIR/ser
   chmod -R a+rX /ziel/dist /ziel/server.js
 "
 
-echo "[deploy] Dateien kopiert nach $APP_DIR — Container liest sie direkt, kein Neustart nötig"
+echo "[deploy] Dateien kopiert nach $APP_DIR"
+
+# `dist/` liest der Container direkt von der Platte, `server.js` dagegen nur beim
+# Start: der Prozess ist `node server.js`. Ohne Neustart antwortet weiter der alte
+# Server — am 14.12.2026 hat genau das einen mehrzeiligen PDF-Text zu einer Zeile
+# gemacht, weil die alte Fassung Zeilenumbrüche zusammengezogen hat.
+echo "[deploy] Neustart education-planner (server.js wird nur beim Start gelesen)"
+docker restart education-planner >/dev/null
+
+for _ in $(seq 1 25); do
+  if curl -fsS -o /dev/null https://education-planner.nas-timgreen.com/api/health; then break; fi
+  sleep 1
+done
 curl -fsS -o /dev/null -w "[deploy] live: %{http_code}\n" https://education-planner.nas-timgreen.com/api/health
