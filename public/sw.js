@@ -20,7 +20,7 @@
  * Installationen den alten Stand.
  */
 
-const CACHE_VERSION = 'shell-v3';
+const CACHE_VERSION = 'shell-v4';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
 
 /* ---------------- Installation ---------------- */

@@ -6,6 +6,31 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.2.0] — 16.12.2026
+
+### Geändert
+- **Anmerkungen im PDF sind jetzt eine eigene Ebene** und liegen beim Server statt im
+  Dokument. Damit bleibt jede Stelle dauerhaft bearbeitbar: verschieben, Text ändern,
+  wegnehmen, Breite ziehen. Bisher wurden Striche und Texte mit pdf-lib ins Blatt
+  geschrieben — danach waren sie Teil des Papiers und ließen sich nicht mehr ändern.
+- **Automatisches Sichern statt Speichern-Knopf.** Kurz nach der letzten Änderung (spätestens
+  nach acht Sekunden Dauerzeichnen) geht der Stand von selbst an den Server; die Leiste zeigt
+  „speichert …" und „gespeichert". Beim Verlassen der Seite wird noch gesichert.
+- **Textstellen tragen einen Kasten ohne Füllung**, sind als Ganzes zu ziehen und an der rechten
+  Kante in der Breite zu verstellen. Der Text bricht dabei neu um; umgebrochen wird erst beim
+  Zeichnen, nicht beim Speichern. Der Kasten ist eine Bedienhilfe und erscheint nicht im Export.
+- **Noten: Prüfungstypen je Schuljahr** mit eigener Gewichtung (z. B. Schulaufgabe 1, Ex 0,5).
+  Beim Eintragen kommt die Gewichtung aus dem Typ und ist nicht änderbar; wird die Gewichtung
+  eines Typs geändert, übernehmen ihn alle Noten dieses Typs.
+- **draw.io-Dateien haben einen Zeichnungseditor.** Statt XML im Textfeld öffnet sich der
+  Diagramm-Editor in einem Rahmen; gesichert wird automatisch. Die Adresse kommt vom Server
+  (`DRAWIO_URL`, Voreinstellung `https://embed.diagrams.net`) — ein eigener
+  `jgraph/drawio`-Container lässt sich damit ohne neuen Bau eintragen.
+
+### Behoben
+- Ein gespeichertes PDF ließ sich nicht weiterbearbeiten (weil die Anmerkungen im Blatt steckten).
+- Umbrüche standen fest im Text, dadurch blieb eine verbreiterte Textstelle schmal.
+
 ## [3.1.1] — 16.12.2026
 
 ### Behoben

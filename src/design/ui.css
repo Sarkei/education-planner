@@ -1826,9 +1826,22 @@ a.liste__zeile:hover {
   scrollbar-width: thin;
 }
 
-.pdf-leiste__speichern {
+.pdf-leiste__stand {
+  display: inline-flex;
   flex: none;
-  min-height: 34px;
+  align-items: center;
+  gap: 5px;
+  max-width: 11rem;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+.pdf-leiste__stand svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
 }
 
 .pdf-leiste__gruppe {
@@ -1842,20 +1855,6 @@ a.liste__zeile:hover {
   width: 1px;
   margin: 4px 6px;
   background: var(--line);
-}
-
-.pdf-leiste__zaehler {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  margin-left: 2px;
-  padding: 0 5px;
-  border-radius: var(--rad-pill);
-  background: var(--on-accent);
-  color: var(--accent);
-  font-size: var(--t-xs);
-  font-weight: 700;
 }
 
 .pdf-werkzeug {

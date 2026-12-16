@@ -1,24 +1,25 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import fs from 'node:fs';
-import path from 'node:path';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { z } from 'zod';
 import { canWrite, nodeAccess, requireAuth, fail, type AuthRequest } from './guards';
-import { absolute, saveVersion, writeAtomic } from './storage';
+import { absolute } from './storage';
 import { pool } from './db';
-import { indexNode } from './indexer';
 import { sicher } from './async-router';
 
 /**
- * Anmerkungen in ein PDF schreiben (Text, Freihand, Textmarker).
+ * Anmerkungen zu PDF-Dateien (Text, Freihand, Textmarker).
  *
- * Der Browser kann ein PDF nicht speichern — er zeigt es nur an. Die
- * Bearbeitungswerkzeuge sammeln ihre Striche und Texte deshalb im Browser und
- * schicken sie hierher; pdf-lib schreibt sie in eine Kopie und die ersetzt das
- * Original. Vorher wird eine Version gesichert, damit die alte Fassung bleibt.
+ * Die Anmerkungen liegen **neben** dem Dokument in der Datenbank, nicht darin.
+ * Vorher hat der Server sie mit pdf-lib in die Datei geschrieben — danach waren
+ * sie Teil des Blattes und ließen sich weder ändern noch wegnehmen. Jetzt ist
+ * die Anmerkungsebene ein eigener Stand je Nutzer und Seite: sie bleibt
+ * bearbeitbar, das PDF selbst bleibt unangetastet, und eine Fassung mit
+ * eingebrannten Anmerkungen gibt es nur auf Wunsch als Download.
  *
  * Koordinaten kommen in PDF-Punkten mit Ursprung **oben links** an (so rechnet
- * der Browser) und werden hier auf den PDF-Ursprung unten links umgerechnet.
+ * der Browser) und werden beim Export auf den PDF-Ursprung unten links
+ * umgerechnet.
  */
 export const annotateRouter = sicher(Router());
 
@@ -40,9 +41,12 @@ const strichSchema = z.object({
 const textSchema = z.object({
   x: z.number(),
   y: z.number(),
+  /** Ungebrochener Text; Zeilenumbrüche entstehen erst beim Zeichnen. */
   text: z.string().min(1).max(2000),
   groesse: z.number().min(6).max(72).default(12),
   farbe: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  /** Kastenbreite in PDF-Punkten; ohne Angabe bis zum Blattrand. */
+  breite: z.number().min(20).max(4000).optional(),
 });
 
 const seiteSchema = z.object({
@@ -53,8 +57,10 @@ const seiteSchema = z.object({
 });
 
 const schema = z.object({
-  seiten: z.array(seiteSchema).min(1).max(500),
+  seiten: z.array(seiteSchema).min(0).max(500),
 });
+
+export type SeiteDaten = { striche: z.infer<typeof strichSchema>[]; texte: z.infer<typeof textSchema>[] };
 
 /** Sechstelliger Hex-Wert (#rrggbb) zu pdf-lib-Farbe. */
 function farbe(hex: string) {
@@ -65,11 +71,41 @@ function farbe(hex: string) {
 }
 
 /**
- * Text auf eine Zeile bringen, die ins Blatt passt.
+ * Text auf die Kastenbreite umbrechen.
  *
- * pdf-lib bricht nicht selbst um und kennt die Breite jedes Zeichens erst über
- * die eingebettete Schrift. Was nicht passt, wird mit „…" gekürzt — besser als
- * still über den Rand zu schreiben, wo es beim Drucken verschwindet.
+ * Gespeichert wird der Text ungebrochen; die Zeilen entstehen beim Zeichnen.
+ * Nur so ändert sich beim Ziehen an der Kastenbreite auch der Umbruch — vorher
+ * standen die Umbrüche fest im Text und blieben beim Verbreitern stehen.
+ */
+function umbruch(
+  font: { widthOfTextAtSize: (t: string, s: number) => number },
+  text: string,
+  groesse: number,
+  maxBreite: number,
+): string[] {
+  const zeilen: string[] = [];
+  for (const absatz of text.split('\n')) {
+    if (!absatz.trim()) {
+      zeilen.push('');
+      continue;
+    }
+    let aktuell = '';
+    for (const wort of absatz.trim().split(/\s+/)) {
+      const versuch = aktuell ? `${aktuell} ${wort}` : wort;
+      if (!aktuell || font.widthOfTextAtSize(versuch, groesse) <= maxBreite) aktuell = versuch;
+      else {
+        zeilen.push(aktuell);
+        aktuell = wort;
+      }
+    }
+    zeilen.push(aktuell);
+  }
+  return zeilen;
+}
+
+/**
+ * Eine Zeile, die auch als einzelnes Wort zu breit ist, mit „…" kürzen —
+ * besser als still über den Rand zu schreiben, wo es beim Drucken verschwindet.
  */
 function kuerze(font: { widthOfTextAtSize: (t: string, s: number) => number }, text: string, groesse: number, maxBreite: number): string {
   if (font.widthOfTextAtSize(text, groesse) <= maxBreite) return text;
@@ -80,30 +116,116 @@ function kuerze(font: { widthOfTextAtSize: (t: string, s: number) => number }, t
   return `${kurz}…`;
 }
 
-annotateRouter.post('/:id/annotate', requireAuth, async (req: AuthRequest, res) => {
-  const geprueft = schema.safeParse(req.body ?? {});
-  if (!geprueft.success) {
-    fail(res, 400, 'invalid-input', geprueft.error.issues[0].message);
-    return;
-  }
+/**
+ * Zugriff auf ein PDF prüfen. Antwortet bei einem Fehler selbst und gibt dann
+ * `null` zurück, damit die Route nur noch aussteigen muss.
+ */
+async function pdfKnoten(req: AuthRequest, res: Response) {
   const access = await nodeAccess(req.params.id, req.userId!);
   if (!access || access.node.kind !== 'file') {
     fail(res, 404, 'not-found', 'Nicht gefunden.');
-    return;
+    return null;
   }
+  if (!/\.pdf$/i.test(access.node.name)) {
+    fail(res, 400, 'kein-pdf', 'Anmerkungen gibt es nur für PDF-Dateien.');
+    return null;
+  }
+  return access;
+}
+
+/** Anmerkungen eines Dokuments laden — je Seite ein Eintrag. */
+annotateRouter.get('/:id/annotate', requireAuth, async (req: AuthRequest, res) => {
+  const access = await pdfKnoten(req, res);
+  if (!access) return;
+  const { rows } = await pool.query<{ seite: number; daten: SeiteDaten; updated_at: Date }>(
+    'SELECT seite, daten, updated_at FROM pdf_anmerkungen WHERE node_id = $1 ORDER BY seite',
+    [access.node.id],
+  );
+  const seiten: Record<string, SeiteDaten> = {};
+  let gespeichert: string | null = null;
+  for (const zeile of rows) {
+    seiten[String(zeile.seite)] = zeile.daten;
+    const zeit = zeile.updated_at.toISOString();
+    if (!gespeichert || zeit > gespeichert) gespeichert = zeit;
+  }
+  res.json({ seiten, gespeichert });
+});
+
+/**
+ * Anmerkungen sichern: der übergebene Stand ersetzt den alten vollständig.
+ *
+ * Der Browser schickt nach jeder Änderung (kurz entprellt) den ganzen Stand.
+ * Seiten, die nicht mehr dabei sind, werden entfernt — so wirkt auch
+ * „Seite leeren" sofort, ohne eigene Löschwege.
+ */
+annotateRouter.put('/:id/annotate', requireAuth, async (req: AuthRequest, res) => {
+  const access = await pdfKnoten(req, res);
+  if (!access) return;
   if (!canWrite(access)) {
     fail(res, 403, 'forbidden', 'Keine Schreibrechte.');
     return;
   }
-  const node = access.node;
-  if (!/\.pdf$/i.test(node.name)) {
-    fail(res, 400, 'kein-pdf', 'Anmerkungen gibt es nur für PDF-Dateien.');
+  const eingabe = schema.safeParse(req.body ?? {});
+  if (!eingabe.success) {
+    fail(res, 400, 'invalid-input', eingabe.error.issues[0].message);
     return;
   }
+  const nodeId = access.node.id;
+  const seiten = eingabe.data.seiten.filter((s) => s.striche.length || s.texte.length);
+  const nummern = seiten.map((s) => s.seite);
 
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM pdf_anmerkungen WHERE node_id = $1 AND seite <> ALL($2::int[])', [nodeId, nummern]);
+    for (const s of seiten) {
+      await client.query(
+        `INSERT INTO pdf_anmerkungen (node_id, seite, daten, updated_by)
+         VALUES ($1,$2,$3,$4)
+         ON CONFLICT (node_id, seite)
+         DO UPDATE SET daten = EXCLUDED.daten, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [nodeId, s.seite, JSON.stringify({ striche: s.striche, texte: s.texte }), req.userId],
+      );
+    }
+    // Für „zuletzt geändert" in Listen und Suche — die Fassung der Datei bleibt.
+    await client.query('UPDATE nodes SET updated_at = now() WHERE id = $1', [nodeId]);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+
+  res.json({ ok: true, anmerkungen: seiten.length, gespeichert: new Date().toISOString() });
+});
+
+/**
+ * Fassung mit eingebrannten Anmerkungen zum Herunterladen.
+ *
+ * Die Datei im Speicher bleibt unberührt; gezeichnet wird in eine Kopie im
+ * Arbeitsspeicher. Wer das beschriftete Blatt braucht (Drucken, weitergeben),
+ * holt es hier.
+ */
+annotateRouter.get('/:id/annotate/pdf', requireAuth, async (req: AuthRequest, res) => {
+  const access = await pdfKnoten(req, res);
+  if (!access) return;
+  const node = access.node;
   const pfad = absolute(node.storage_path);
   if (!fs.existsSync(pfad)) {
     fail(res, 404, 'missing', 'Datei fehlt im Speicher.');
+    return;
+  }
+  const { rows } = await pool.query<{ seite: number; daten: SeiteDaten }>(
+    'SELECT seite, daten FROM pdf_anmerkungen WHERE node_id = $1 ORDER BY seite',
+    [node.id],
+  );
+  const name = `${node.name.replace(/\.pdf$/i, '')} (beschriftet).pdf`;
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
+  if (!rows.length) {
+    // Nichts zu zeichnen — dann ist die Originaldatei genau das Richtige.
+    res.send(fs.readFileSync(pfad));
     return;
   }
 
@@ -112,41 +234,35 @@ annotateRouter.post('/:id/annotate', requireAuth, async (req: AuthRequest, res) 
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const seiten = doc.getPages();
 
-    let geschrieben = 0;
-    for (const auftrag of geprueft.data.seiten) {
+    for (const auftrag of rows) {
       const blatt = seiten[auftrag.seite - 1];
-      // Seite gibt es nicht (mehr) — still überspringen wäre falsch, also melden.
-      if (!blatt) {
-        fail(res, 400, 'seite-fehlt', `Seite ${auftrag.seite} gibt es in diesem PDF nicht.`);
-        return;
-      }
+      if (!blatt) continue;
       const { width, height } = blatt.getSize();
+      const daten = auftrag.daten;
 
-      for (const strich of auftrag.striche) {
-        const quelle = farbe(strich.farbe);
-        // Marker soll durchscheinen, Stift deckend.
-        const farbeMitAlpha = strich.art === 'marker' ? farbe(strich.farbe) : quelle;
+      for (const strich of daten.striche ?? []) {
         for (let i = 1; i < strich.punkte.length; i++) {
           const von = strich.punkte[i - 1];
           const bis = strich.punkte[i];
           /*
            * Browser rechnet von oben, PDF von unten: y umdrehen. Ein einzelner
-           * Punkt (Tipp ohne Bewegung) wird als kurzer Strich gezeichnet, sonst
+           * Punkt (Tipp ohne Bewegung) wird als Kreis gezeichnet, sonst
            * verschwindet er spurlos.
            */
-          const x1 = Math.min(Math.max(von.x, 0), width);
-          const x2 = Math.min(Math.max(bis.x, 0), width);
-          const y1 = Math.min(Math.max(height - von.y, 0), height);
-          const y2 = Math.min(Math.max(height - bis.y, 0), height);
           blatt.drawLine({
-            start: { x: x1, y: y1 },
-            end: { x: x2, y: y2 },
+            start: {
+              x: Math.min(Math.max(von.x, 0), width),
+              y: Math.min(Math.max(height - von.y, 0), height),
+            },
+            end: {
+              x: Math.min(Math.max(bis.x, 0), width),
+              y: Math.min(Math.max(height - bis.y, 0), height),
+            },
             thickness: strich.staerke,
-            color: farbeMitAlpha,
+            color: farbe(strich.farbe),
             opacity: strich.art === 'marker' ? 0.35 : 1,
             lineCap: strich.art === 'marker' ? 0 : 1,
           });
-          geschrieben++;
         }
         if (strich.punkte.length === 1) {
           const p = strich.punkte[0];
@@ -154,25 +270,19 @@ annotateRouter.post('/:id/annotate', requireAuth, async (req: AuthRequest, res) 
             x: Math.min(Math.max(p.x, 0), width),
             y: Math.min(Math.max(height - p.y, 0), height),
             size: strich.staerke / 2,
-            color: farbeMitAlpha,
+            color: farbe(strich.farbe),
             opacity: strich.art === 'marker' ? 0.35 : 1,
           });
-          geschrieben++;
         }
       }
 
-      for (const t of auftrag.texte) {
+      for (const t of daten.texte ?? []) {
         const links = Math.min(Math.max(t.x, 0), width);
-        /*
-         * Mehrzeilig: der Browser bricht den Text vor dem Senden um, hier wird
-         * Zeile für Zeile gesetzt. `ZEILENHOEHE` ist derselbe Faktor wie in der
-         * Vorschau (1,3 der Schriftgröße), damit Umbrüche zusammenfallen.
-         */
-        t.text.split('\n').forEach((zeile, i) => {
-          if (!zeile.trim()) return;
-          const passt = kuerze(font, zeile, t.groesse, Math.max(20, width - links - 4));
+        const platz = Math.max(20, Math.min(t.breite ?? width - links - 4, width - links - 4));
+        for (const [i, zeile] of umbruch(font, t.text, t.groesse, platz).entries()) {
+          if (!zeile.trim()) continue;
           const oben = t.y + i * t.groesse * ZEILENHOEHE;
-          blatt.drawText(passt, {
+          blatt.drawText(kuerze(font, zeile, t.groesse, platz), {
             x: links,
             // drawText setzt die Grundlinie — die Eingabe meint die Oberkante.
             y: Math.min(Math.max(height - oben - t.groesse * 0.9, 0), height),
@@ -180,28 +290,13 @@ annotateRouter.post('/:id/annotate', requireAuth, async (req: AuthRequest, res) 
             font,
             color: farbe(t.farbe),
           });
-          geschrieben++;
-        });
+        }
       }
     }
 
-    if (!geschrieben) {
-      fail(res, 400, 'leer', 'Es waren keine Anmerkungen dabei.');
-      return;
-    }
-
-    // Alte Fassung sichern, dann atomar ersetzen.
-    await saveVersion(node.id, pfad, Number(node.version), req.userId!, pool);
     const bytes = await doc.save();
-    const groesse = await writeAtomic(pfad, Buffer.from(bytes));
-    await pool.query('UPDATE nodes SET size = $2, version = version + 1, updated_at = now() WHERE id = $1', [
-      node.id,
-      groesse,
-    ]);
-    void indexNode(node.id).catch(() => undefined);
-
-    res.json({ ok: true, size: groesse, anmerkungen: geschrieben, version: Number(node.version) + 1 });
+    res.send(Buffer.from(bytes));
   } catch (e) {
-    fail(res, 500, 'fehler', e instanceof Error ? e.message : 'Anmerkungen konnten nicht geschrieben werden.');
+    fail(res, 500, 'fehler', e instanceof Error ? e.message : 'PDF konnte nicht erzeugt werden.');
   }
 });

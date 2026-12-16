@@ -197,5 +197,26 @@ export async function initDb(): Promise<void> {
     /* --- Sammelablage: fester Ordner je Nutzer --- */
     alter table nodes add column if not exists special text;
     create unique index if not exists nodes_special_idx on nodes(owner_id, special) where special is not null;
+
+    /* --- Noten: Prüfungstypen je Schuljahr mit fester Gewichtung --- */
+    create table if not exists pruefungstypen (
+      id serial primary key,
+      schuljahr_id integer not null references schuljahre(id) on delete cascade,
+      name text not null,
+      gewicht numeric(4,2) not null default 1,
+      position integer not null default 0,
+      unique (schuljahr_id, name)
+    );
+    create index if not exists pruefungstypen_jahr_idx on pruefungstypen(schuljahr_id);
+
+    /* --- PDF-Anmerkungen als eigene Ebene: bleiben bearbeitbar, PDF bleibt unberührt --- */
+    create table if not exists pdf_anmerkungen (
+      node_id uuid not null references nodes(id) on delete cascade,
+      seite integer not null,
+      daten jsonb not null,
+      updated_by integer references users(id) on delete set null,
+      updated_at timestamptz not null default now(),
+      primary key (node_id, seite)
+    );
   `);
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Download, Loader2, Save, ShieldAlert, X } from 'lucide-react';
 import { api, getToken } from '../lib/api';
 import type { NodeItem } from '../lib/types';
+import { DrawioEditor } from './DrawioEditor';
 import { PdfViewer } from './PdfViewer';
 
 type OfficeConfig = { documentServerUrl: string; config: Record<string, unknown> };
@@ -20,8 +21,6 @@ declare global {
 const TEXT_EXT = [
   'txt', 'md', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'css', 'js', 'ts', 'yml', 'yaml',
   'ini', 'cfg', 'conf', 'sh', 'bat', 'ps1', 'sql', 'log', 'tex', 'srt', 'vtt',
-  /* drawio ist XML — als Text bearbeitbar, ohne Zeichenfläche. */
-  'drawio', 'dio',
 ];
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico', 'avif', 'tif', 'tiff'];
 const AUDIO_EXT = ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'flac', 'aac'];
@@ -88,6 +87,8 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
   const isAudio = AUDIO_EXT.includes(ext);
   const isVideo = VIDEO_EXT.includes(ext);
   const isPdf = ext === 'pdf';
+  /** Diagramme (draw.io) bekommen den Zeichnungseditor statt eines Textfelds. */
+  const isDrawio = ext === 'drawio' || ext === 'dio';
 
   useEffect(() => {
     const abfrage = window.matchMedia('(max-width: 767px)');
@@ -361,7 +362,7 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
             {node.name}
           </p>
           <p className="truncate text-[10.5px] text-muted">
-            {canEdit && (!mobil || isText || isPdf) ? 'bearbeitbar' : 'nur ansehen'} · Version {node.version}
+            {canEdit && (!mobil || isText || isPdf || isDrawio) ? 'bearbeitbar' : 'nur ansehen'} · Version {node.version}
             {node.permission !== 'owner' ? ' · geteilt' : ''}
           </p>
         </div>
@@ -392,7 +393,17 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
             <span className="hidden sm:inline">{saved ? 'alle Änderungen gesichert' : 'wird gespeichert …'}</span>
           ) : (
             <span className="hidden sm:inline">
-              {isPdf ? 'PDF-Ansicht' : isImage ? 'Bild' : isAudio ? 'Audio' : isVideo ? 'Video' : 'Vorschau'}
+              {isPdf
+                ? 'PDF-Ansicht'
+                : isDrawio
+                  ? 'Diagramm'
+                  : isImage
+                    ? 'Bild'
+                    : isAudio
+                      ? 'Audio'
+                      : isVideo
+                        ? 'Video'
+                        : 'Vorschau'}
             </span>
           )}
           {zusatz}
@@ -447,6 +458,8 @@ export function EditorPane({ nodeId, stand = 0, onClose, zusatz }: {
             <Loader2 className="h-5 w-5 animate-spin text-muted" />
           </div>
         )
+      ) : isDrawio ? (
+        <DrawioEditor nodeId={node.id} name={node.name} darfBearbeiten={canEdit} onClose={onClose} />
       ) : isAudio ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
           {previewUrl ? (

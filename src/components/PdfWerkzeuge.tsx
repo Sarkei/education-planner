@@ -1,4 +1,4 @@
-import { Eraser, Highlighter, Loader2, MousePointer2, Pen, Redo2, Save, Trash2, Type, Undo2 } from 'lucide-react';
+import { Check, CloudOff, Eraser, Highlighter, Loader2, MousePointer2, Pen, Redo2, Trash2, Type, Undo2 } from 'lucide-react';
 import type { Werkzeug } from './PdfZeichnen';
 
 /**
@@ -33,10 +33,11 @@ export type LeistenProps = {
   kannZurueck: boolean;
   kannVor: boolean;
   seiteLeeren: () => void;
-  onSpeichern: () => void;
-  speichert: boolean;
-  /** Seiten mit offenen Anmerkungen. */
-  anzahl: number;
+  /**
+   * Zustand des automatischen Sicherns. Einen Speichern-Knopf gibt es nicht
+   * mehr: jede Änderung geht kurz darauf von selbst an den Server.
+   */
+  zustand: 'gespeichert' | 'speichert' | 'offen';
   /** Erst mit Schreibrecht bedienbar. */
   darfBearbeiten: boolean;
 };
@@ -63,9 +64,7 @@ export function PdfWerkzeuge({
   kannZurueck,
   kannVor,
   seiteLeeren,
-  onSpeichern,
-  speichert,
-  anzahl,
+  zustand,
   darfBearbeiten,
 }: LeistenProps) {
   const marker = werkzeug === 'marker';
@@ -197,16 +196,24 @@ export function PdfWerkzeuge({
         </div>
       </div>
 
-      <button
-        className="btn btn-primary pdf-leiste__speichern"
-        onClick={onSpeichern}
-        disabled={speichert || anzahl === 0 || !darfBearbeiten}
-        title="Anmerkungen ins PDF schreiben; die alte Fassung bleibt als Version erhalten"
-      >
-        {speichert ? <Loader2 className="animate-spin" /> : <Save />}
-        <span className="pdf-leiste__text-speichern">Speichern</span>
-        {anzahl > 0 && <span className="pdf-leiste__zaehler">{anzahl}</span>}
-      </button>
+      <p className="pdf-leiste__stand" aria-live="polite">
+        {zustand === 'speichert' ? (
+          <>
+            <Loader2 className="animate-spin" />
+            <span>speichert …</span>
+          </>
+        ) : zustand === 'gespeichert' ? (
+          <>
+            <Check />
+            <span>gespeichert</span>
+          </>
+        ) : (
+          <>
+            <CloudOff />
+            <span>nicht gespeichert</span>
+          </>
+        )}
+      </p>
     </div>
   );
 }

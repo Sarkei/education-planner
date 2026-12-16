@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 
 /**
  * Bearbeitungsebene über der PDF-Seite: Text schreiben, mit dem Stift zeichnen,
- * mit dem Marker hervorheben, radieren, Textstellen verschieben.
+ * mit dem Marker hervorheben, radieren, Textstellen verschieben und in der
+ * Breite ziehen.
  *
  * Warum eine eigene Ebene: Das PDF selbst zeichnet pdf.js als Bild auf eine
  * Leinwand. Alles, was der Nutzer hinzufügt, liegt als zweite Leinwand darüber
- * und wird getrennt gesammelt. Erst beim Speichern wandern die Anmerkungen in
- * PDF-Punkten zum Server, der sie mit pdf-lib ins Dokument schreibt (der
- * Browser kann kein PDF speichern).
+ * und wird getrennt gesammelt — und zwar dauerhaft: die Anmerkungen bleiben
+ * bearbeitbar und werden nicht ins Blatt eingebrannt.
  *
  * Gerechnet wird durchgehend in PDF-Punkten mit Ursprung oben links — so
  * kommen die Daten auch beim Server an. `skala` ist der Faktor Punkte → Pixel,
@@ -29,10 +29,12 @@ export type TextAnmerkung = {
   /** Linke obere Ecke in PDF-Punkten. */
   x: number;
   y: number;
-  /** Mehrzeilig erlaubt; Zeilenumbruch = `\n`. */
+  /** Ungebrochener Text; Zeilenumbrüche entstehen beim Zeichnen. */
   text: string;
   groesse: number;
   farbe: string;
+  /** Kastenbreite in PDF-Punkten — darin bricht der Text um. */
+  breite?: number;
 };
 
 export type SeitenAnmerkungen = { striche: Strich[]; texte: TextAnmerkung[] };
@@ -43,6 +45,9 @@ export const LEER: SeitenAnmerkungen = { striche: [], texte: [] };
 
 /** Zeilenabstand als Vielfaches der Schriftgröße — hier und im Server gleich. */
 export const ZEILENHOEHE = 1.3;
+
+/** Kleinste Kastenbreite in PDF-Punkten. */
+export const MIN_BREITE = 40;
 
 /** Schrift für Textanmerkungen; muss zum eingebetteten Helvetica im Server passen. */
 export function schrift(groesse: number) {
@@ -62,30 +67,21 @@ export function zeilenBreite(zeile: string, groesse: number): number {
   return messKontext.measureText(zeile).width;
 }
 
-/** Ausdehnung einer Textanmerkung in PDF-Punkten, für Treffer und Umriss. */
-export function textMasse(t: TextAnmerkung) {
-  const zeilen = t.text.split('\n');
-  const breite = Math.max(1, ...zeilen.map((z) => zeilenBreite(z, t.groesse)));
-  return { breite, hoehe: zeilen.length * t.groesse * ZEILENHOEHE, zeilen };
-}
-
 /**
- * Text auf die Blattbreite umbrechen.
+ * Text auf eine Breite umbrechen (PDF-Punkte).
  *
- * Der Server bricht nicht um (pdf-lib schreibt Zeile für Zeile). Deshalb
- * entstehen die Zeilenumbrüche schon hier, mit derselben Breitenmessung, die
- * auch die Vorschau benutzt — so sieht das Ergebnis nach dem Speichern aus wie
- * vorher auf dem Bildschirm, statt am rechten Rand abgeschnitten zu werden.
+ * Umgebrochen wird erst beim Zeichnen, nicht beim Speichern: nur so passt sich
+ * der Umbruch an, wenn der Kasten breiter oder schmaler gezogen wird.
  */
-export function umbrechen(text: string, groesse: number, maxBreite: number): string {
+export function zeilenUmbrechen(text: string, groesse: number, maxBreite: number): string[] {
   const zeilen: string[] = [];
-  for (const roh of text.split('\n')) {
-    if (!roh.trim()) {
+  for (const absatz of text.split('\n')) {
+    if (!absatz.trim()) {
       zeilen.push('');
       continue;
     }
     let aktuell = '';
-    for (const wort of roh.trim().split(/\s+/)) {
+    for (const wort of absatz.trim().split(/\s+/)) {
       const versuch = aktuell ? `${aktuell} ${wort}` : wort;
       if (!aktuell || zeilenBreite(versuch, groesse) <= maxBreite) aktuell = versuch;
       else {
@@ -95,16 +91,35 @@ export function umbrechen(text: string, groesse: number, maxBreite: number): str
     }
     zeilen.push(aktuell);
   }
-  return zeilen.join('\n').replace(/\n+$/, '');
+  return zeilen;
+}
+
+/**
+ * Ausdehnung einer Textanmerkung in PDF-Punkten — für Treffer, Umriss und den
+ * Griff an der rechten Kante.
+ *
+ * `blattBreite` (PDF-Punkte) gilt für Stellen ohne eigene Kastenbreite: die
+ * brechen am Blattrand um, so wie sie früher gespeichert wurden.
+ */
+export function textMasse(t: TextAnmerkung, blattBreite: number) {
+  const grenze = t.breite ?? Math.max(MIN_BREITE, blattBreite - t.x - 4);
+  const zeilen = t.breite ? zeilenUmbrechen(t.text, t.groesse, grenze) : t.text.split('\n');
+  const gemessen = Math.max(1, ...zeilen.map((z) => zeilenBreite(z, t.groesse)));
+  return {
+    breite: t.breite ?? gemessen,
+    hoehe: zeilen.length * t.groesse * ZEILENHOEHE,
+    zeilen,
+  };
 }
 
 /** Liegt der Punkt auf einer Textanmerkung? */
-export function trifftText(t: TextAnmerkung, p: Punkt): boolean {
-  const { breite: b, hoehe: h } = textMasse(t);
+export function trifftText(t: TextAnmerkung, p: Punkt, blattBreite: number): boolean {
+  const { breite: b, hoehe: h } = textMasse(t, blattBreite);
   return p.x >= t.x - 2 && p.x <= t.x + b + 2 && p.y >= t.y - 2 && p.y <= t.y + h + 2;
 }
 
-/** Kürzester Abstand eines Punktes zu einer Strecke — Grundlage für den Radierer. */function abstandZuStrecke(p: Punkt, a: Punkt, b: Punkt): number {
+/** Kürzester Abstand eines Punktes zu einer Strecke — Grundlage für den Radierer. */
+function abstandZuStrecke(p: Punkt, a: Punkt, b: Punkt): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const laenge = dx * dx + dy * dy;
@@ -122,7 +137,7 @@ type Editor = {
   farbe: string;
   /** Index in `texte`, wenn eine bestehende Anmerkung bearbeitet wird. */
   index: number | null;
-  /** Platz bis zum Blattrand in PDF-Punkten — dafür wird beim Abschließen umbrochen. */
+  /** Platz bis zu dem der Text bricht: eigene Kastenbreite oder Blattrand. */
   maxBreite: number;
   /** Text beim Öffnen; `null` bei einer neuen Stelle. Grundlage für „Abbrechen". */
   start: string | null;
@@ -146,8 +161,6 @@ type Props = {
   textGroesse: number;
   /** Nur bei Schreibrecht aktiv. */
   darfBearbeiten: boolean;
-  /** Nach dem Speichern wurde die Datei neu geladen — Zeichnung verwerfen. */
-  stand: number;
 };
 
 export function PdfZeichnen({
@@ -163,14 +176,24 @@ export function PdfZeichnen({
   staerke,
   textGroesse,
   darfBearbeiten,
-  stand,
 }: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const leinwand = useRef<HTMLCanvasElement | null>(null);
   const zeichnet = useRef(false);
   const strichIndex = useRef<number | null>(null);
-  /** Verschieben einer Textstelle: Startpunkt und Ursprung. */
-  const zug = useRef<{ start: Punkt; x0: number; y0: number; index: number; bewegt: boolean } | null>(null);
+  /**
+   * Zug an einer Textstelle: verschieben (ganze Stelle) oder an der rechten
+   * Kante die Breite ändern. Ein kurzer Tipp ohne Weg öffnet den Editor.
+   */
+  const zug = useRef<{
+    art: 'ziehen' | 'breite';
+    start: Punkt;
+    x0: number;
+    y0: number;
+    b0: number;
+    index: number;
+    bewegt: boolean;
+  } | null>(null);
   const radiert = useRef(false);
   const feld = useRef<HTMLTextAreaElement | null>(null);
   /**
@@ -179,16 +202,13 @@ export function PdfZeichnen({
    * sieht dann noch den alten Stand. Einmal schlucken genügt.
    */
   const schloss = useRef(false);
-  /** Zeiger über einer vorhandenen Textstelle — zeigt an, dass sie sich öffnen lässt. */
-  const [ueberText, setUeberText] = useState(false);
+  /** Zeiger über einer Textstelle — zeigt an, dass sie sich anklicken lässt. */
+  const [ueberText, setUeberText] = useState<'text' | 'breite' | null>(null);
 
-  // Nach dem Speichern ist die Datei neu geladen — Editor schließen.
-  useEffect(() => {
-    if (stand > 0) setEditor(null);
-  }, [stand]);
+  /** Blattbreite in PDF-Punkten — für Treffer und Umbrüche ohne eigene Breite. */
+  const blattBreite = breite / skala;
 
   // Seitenwechsel: einen offenen Editor nicht auf die neue Seite schleppen.
-  // Der Text steht längst in den Anmerkungen, es geht nur um die Anzeige.
   useEffect(() => {
     setEditor(null);
   }, [seite]);
@@ -280,21 +300,39 @@ export function PdfZeichnen({
     }
 
     ctx.globalAlpha = 1;
+    /*
+     * Um Textstellen liegt ein dünner Kasten ohne Füllung: er zeigt, dass sich
+     * der Text anfassen, verschieben und in der Breite ziehen lässt. Im PDF
+     * (Export) taucht er nicht auf — dort steht nur der Text.
+     */
     eigene.texte.forEach((t, index) => {
-      // Die Stelle, die gerade bearbeitet wird, zeichnet das Eingabefeld —
-      // sonst stünde der Text doppelt auf dem Blatt.
-      if (index === editorIndex) return;
-      const { zeilen } = textMasse(t);
+      const { breite: b, hoehe: h } = textMasse(t, blattBreite);
       const x = t.x * skala;
       const y = t.y * skala;
-      ctx.fillStyle = t.farbe;
-      ctx.font = schrift(t.groesse * skala);
-      ctx.textBaseline = 'top';
-      zeilen.forEach((zeile, z) => {
-        ctx.fillText(zeile, x, y + z * t.groesse * ZEILENHOEHE * skala);
-      });
+
+      if (index !== editorIndex) {
+        const { zeilen } = textMasse(t, blattBreite);
+        ctx.fillStyle = t.farbe;
+        ctx.font = schrift(t.groesse * skala);
+        ctx.textBaseline = 'top';
+        zeilen.forEach((zeile, z) => {
+          ctx.fillText(zeile, x, y + z * t.groesse * ZEILENHOEHE * skala);
+        });
+      }
+
+      if (!darfBearbeiten) return;
+      ctx.save();
+      ctx.globalAlpha = 0.4;
+      ctx.strokeStyle = t.farbe;
+      ctx.lineWidth = 1;
+      if (werkzeug === 'radierer') {
+        // Beim Radieren zeigt eine gestrichelte Linie, was beim Tippen verschwindet.
+        ctx.setLineDash([4, 3]);
+      }
+      ctx.strokeRect(x - 2, y - 2, b * skala + 4, h * skala + 4);
+      ctx.restore();
     });
-  }, [eigene, breite, hoehe, skala, seite, werkzeug, editorIndex]);
+  }, [eigene, breite, hoehe, skala, seite, werkzeug, editorIndex, blattBreite, darfBearbeiten]);
 
   /** Mausposition in PDF-Punkten (Ursprung oben links). */
   function punktAus(e: React.PointerEvent<HTMLCanvasElement>): Punkt {
@@ -305,9 +343,18 @@ export function PdfZeichnen({
   /** Textstelle unter dem Punkt, letzte zuerst (liegt oben). */
   function textUnter(p: Punkt): number | null {
     for (let i = eigene.texte.length - 1; i >= 0; i--) {
-      if (trifftText(eigene.texte[i], p)) return i;
+      if (trifftText(eigene.texte[i], p, blattBreite)) return i;
     }
     return null;
+  }
+
+  /** Liegt der Punkt auf dem Griff an der rechten Kante (8 CSS-Pixel breit)? */
+  function amRand(p: Punkt, index: number): boolean {
+    const t = eigene.texte[index];
+    if (!t) return false;
+    const { breite: b, hoehe: h } = textMasse(t, blattBreite);
+    const griff = 8 / skala;
+    return p.x >= t.x + b - griff && p.x <= t.x + b + griff && p.y >= t.y - griff && p.y <= t.y + h + griff;
   }
 
   /** Radierer: alles wegnehmen, was unter dem Punkt liegt. */
@@ -320,7 +367,7 @@ export function PdfZeichnen({
           ) &&
           !(s.punkte.length === 1 && Math.hypot(p.x - s.punkte[0].x, p.y - s.punkte[0].y) <= s.staerke / 2 + 4),
       );
-      const texte = alt.texte.filter((t) => !trifftText(t, p));
+      const texte = alt.texte.filter((t) => !trifftText(t, p, blattBreite));
       // Nichts getroffen: denselben Stand zurückgeben, dann bleibt der Verlauf sauber.
       if (striche.length === alt.striche.length && texte.length === alt.texte.length) return alt;
       return { striche, texte };
@@ -338,8 +385,8 @@ export function PdfZeichnen({
       groesse: vorhanden ? vorhanden.groesse : textGroesse,
       farbe: vorhanden ? vorhanden.farbe : farbe,
       index,
-      // Platz bis zum Blattrand: dort bricht der Text später um.
-      maxBreite: Math.max(40, breite / skala - x - 4),
+      // Eigene Kastenbreite hat Vorrang, sonst der Platz bis zum Blattrand.
+      maxBreite: Math.max(MIN_BREITE, Math.min(vorhanden?.breite ?? blattBreite - x - 4, blattBreite - x - 4)),
       start: vorhanden ? vorhanden.text : null,
     });
     schloss.current = false;
@@ -354,7 +401,7 @@ export function PdfZeichnen({
 
   /**
    * Tippen schreibt sofort in die Anmerkung — wie im Reader. Damit geht nichts
-   * verloren, egal ob danach geklickt, die Seite gewechselt oder gespeichert
+   * verloren, egal ob danach geklickt, die Seite gewechselt oder gesichert
    * wird; das Abschließen räumt nur noch auf.
    */
   function schreibe(wert: string) {
@@ -386,8 +433,12 @@ export function PdfZeichnen({
   }
 
   /**
-   * Bearbeitung beenden: Text auf Blattbreite umbrechen, leere Stellen
-   * entfernen. `verwerfen` stellt den Stand beim Öffnen wieder her.
+   * Bearbeitung beenden: Text übernehmen, leere Stellen entfernen.
+   * `verwerfen` stellt den Stand beim Öffnen wieder her.
+   *
+   * Neu ist der Kasten: beim ersten Abschließen bekommt die Stelle eine
+   * Breite, die zu ihrem Text passt. Danach bleibt sie, wie sie ist — auch
+   * wenn gezogen wurde.
    */
   function abschliessen(verwerfen = false) {
     const e = editor;
@@ -395,11 +446,38 @@ export function PdfZeichnen({
     setEditor(null);
     if (e.index === null) return;
     const i = e.index;
-    const neu = verwerfen ? e.start : umbrechen(e.text.trimEnd(), e.groesse, e.maxBreite);
+    // Beim Verwerfen einer neuen Stelle bleibt nichts stehen.
+    if (verwerfen && e.start === null) {
+      aendere((alt) => ({ ...alt, texte: alt.texte.filter((_, k) => k !== i) }), false);
+      return;
+    }
+    const roh = verwerfen ? (e.start ?? '') : e.text.replace(/\s+$/, '');
+    const zeilen = roh.split('\n');
+    const gemessen = Math.max(0, ...zeilen.map((z) => zeilenBreite(z, e.groesse)));
     aendere((alt) => {
-      if (neu === null || !neu.trim()) return { ...alt, texte: alt.texte.filter((_, k) => k !== i) };
-      return { ...alt, texte: alt.texte.map((t, k) => (k === i ? { ...t, text: neu } : t)) };
+      if (!roh.trim()) return { ...alt, texte: alt.texte.filter((_, k) => k !== i) };
+      return {
+        ...alt,
+        texte: alt.texte.map((t, k) =>
+          k === i
+            ? {
+                ...t,
+                text: roh,
+                breite: t.breite ?? Math.min(Math.max(MIN_BREITE, blattBreite - t.x - 4), Math.max(MIN_BREITE, gemessen + e.groesse * 0.6)),
+              }
+            : t,
+        ),
+      };
     }, false);
+  }
+
+  /** Ziehen an der rechten Kante: Breite in PDF-Punkten, der Text bricht neu um. */
+  function breiteZiehen(p: Punkt, z: { start: Punkt; b0: number; index: number }) {
+    const neu = Math.max(MIN_BREITE, Math.min(blattBreite - eigene.texte[z.index].x - 4, z.b0 + (p.x - z.start.x)));
+    aendere(
+      (alt) => ({ ...alt, texte: alt.texte.map((t, i) => (i === z.index ? { ...t, breite: neu } : t)) }),
+      false,
+    );
   }
 
   function runter(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -430,7 +508,16 @@ export function PdfZeichnen({
       if (treffer === null) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       const t = eigene.texte[treffer];
-      zug.current = { start: p, x0: t.x, y0: t.y, index: treffer, bewegt: false };
+      const art = amRand(p, treffer) ? 'breite' : 'ziehen';
+      zug.current = {
+        art,
+        start: p,
+        x0: t.x,
+        y0: t.y,
+        b0: textMasse(t, blattBreite).breite,
+        index: treffer,
+        bewegt: false,
+      };
       return;
     }
 
@@ -458,6 +545,10 @@ export function PdfZeichnen({
         z.bewegt = true;
         merken();
       }
+      if (z.art === 'breite') {
+        breiteZiehen(p, z);
+        return;
+      }
       aendere((alt) => ({
         ...alt,
         texte: alt.texte.map((t, i) =>
@@ -473,10 +564,9 @@ export function PdfZeichnen({
     }
 
     if (!zeichnet.current && (werkzeug === 'text' || werkzeug === 'auswahl')) {
-      // Ohne Umriss auf dem Blatt ist der Zeiger der einzige Hinweis darauf,
-      // dass sich eine Textstelle anklicken lässt.
-      const darueber = textUnter(p) !== null;
-      setUeberText((alt) => (alt === darueber ? alt : darueber));
+      const index = textUnter(p);
+      const hinweis = index === null ? null : amRand(p, index) ? 'breite' : 'text';
+      setUeberText((alt) => (alt === hinweis ? alt : hinweis));
     }
 
     if (!zeichnet.current || strichIndex.current === null) return;
@@ -497,7 +587,7 @@ export function PdfZeichnen({
     if (zug.current) {
       const z = zug.current;
       zug.current = null;
-      if (!z.bewegt) oeffneEditor({ x: z.x0, y: z.y0 }, z.index);
+      if (!z.bewegt && z.art === 'ziehen') oeffneEditor({ x: z.x0, y: z.y0 }, z.index);
       return;
     }
     zeichnet.current = false;
@@ -512,9 +602,11 @@ export function PdfZeichnen({
         ? 'crosshair'
         : werkzeug === 'radierer'
           ? 'cell'
-          : ueberText
-            ? 'text'
-            : 'default';
+          : ueberText === 'breite'
+            ? 'ew-resize'
+            : ueberText === 'text'
+              ? 'text'
+              : 'default';
 
   return (
     <>
@@ -543,6 +635,10 @@ export function PdfZeichnen({
             left: editor.x * skala,
             top: editor.y * skala,
             maxWidth: Math.max(40, editor.maxBreite * skala),
+            // Nur eine dünne Linie, kein Hintergrund: auf dem Blatt steht der
+            // Text, nicht eine weiße Fläche.
+            outline: `1px dashed ${editor.farbe}80`,
+            outlineOffset: '2px',
           }}
         >
           <textarea

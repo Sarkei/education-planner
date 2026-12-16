@@ -19,6 +19,8 @@ export function punkteZuNote(punkte: number): number {
 }
 
 type Jahr = { id: number; name: string; system: 'noten' | 'punkte'; von: string | null; bis: string | null };
+/** Prüfungstyp je Schuljahr: Name und feste Gewichtung, z. B. Schulaufgabe 1, Ex 0,5. */
+export type Pruefungstyp = { id: number; name: string; gewicht: number };
 type Fach = { id: number; name: string; position: number };
 type Note = {
   id: number;
@@ -52,6 +54,10 @@ notenRouter.get('/', requireAuth, async (req: AuthRequest, res) => {
     return;
   }
   const ids = jahre.rows.map((j) => j.id);
+  const typen = await pool.query<Pruefungstyp & { schuljahr_id: number }>(
+    'SELECT id, schuljahr_id, name, gewicht::float8 AS gewicht FROM pruefungstypen WHERE schuljahr_id = ANY($1::int[]) ORDER BY position, name',
+    [ids],
+  );
   const faecher = await pool.query<Fach & { schuljahr_id: number }>(
     'SELECT id, schuljahr_id, name, position FROM faecher WHERE schuljahr_id = ANY($1::int[]) ORDER BY position, name',
     [ids],
@@ -72,6 +78,9 @@ notenRouter.get('/', requireAuth, async (req: AuthRequest, res) => {
       return {
         ...jahr,
         schnitt: schnitt(alleNoten, jahr.system),
+        typen: typen.rows
+          .filter((t) => t.schuljahr_id === jahr.id)
+          .map((t) => ({ id: t.id, name: t.name, gewicht: t.gewicht })),
         faecher: eigeneFaecher.map((fach) => {
           const fachNoten = noten.rows.filter((n) => n.fach_id === fach.id);
           return {
@@ -188,6 +197,112 @@ notenRouter.delete('/faecher/:id', requireAuth, async (req: AuthRequest, res) =>
   res.status(204).end();
 });
 
+/**
+ * Gewicht aus dem Prüfungstyp, wenn die Bezeichnung einem Typ des Schuljahrs
+ * entspricht. Der Typ bestimmt die Gewichtung — sie steht damit für alle Noten
+ * desselben Typs gleich und wird beim Eintragen nicht mehr frei gewählt.
+ */
+async function gewichtAusTyp(fachId: number, art: string): Promise<number | null> {
+  const { rows } = await pool.query<{ gewicht: number }>(
+    `SELECT t.gewicht::float8 AS gewicht
+       FROM pruefungstypen t
+       JOIN faecher f ON f.schuljahr_id = t.schuljahr_id
+      WHERE f.id = $1 AND lower(t.name) = lower($2)`,
+    [fachId, art],
+  );
+  return rows[0]?.gewicht ?? null;
+}
+
+/* --- Prüfungstypen: je Schuljahr eigene Namen und Gewichtungen --- */
+
+const typSchema = z.object({
+  schuljahrId: z.number().int(),
+  name: z.string().min(1).max(40),
+  gewicht: z.number().positive().max(20).default(1),
+});
+
+notenRouter.post('/typen', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = typSchema.safeParse(req.body);
+  if (!parsed.success || !(await eigenesJahr(req.userId!, parsed.data.schuljahrId))) {
+    fail(res, 400, 'invalid-input', 'Schuljahr oder Name fehlt.');
+    return;
+  }
+  try {
+    const { rows } = await pool.query<{ id: number }>(
+      `INSERT INTO pruefungstypen (schuljahr_id, name, gewicht, position)
+       VALUES ($1,$2,$3, coalesce((select max(position)+1 from pruefungstypen where schuljahr_id = $1), 0))
+       RETURNING id`,
+      [parsed.data.schuljahrId, parsed.data.name.trim(), parsed.data.gewicht],
+    );
+    res.status(201).json({ id: rows[0].id });
+  } catch (e) {
+    // unique (schuljahr_id, name)
+    if (String(e).includes('duplicate key')) {
+      fail(res, 409, 'doppelt', 'Diesen Prüfungstyp gibt es in dem Schuljahr schon.');
+      return;
+    }
+    throw e;
+  }
+});
+
+notenRouter.patch('/typen/:id', requireAuth, async (req: AuthRequest, res) => {
+  const id = Number(req.params.id);
+  const parsed = z
+    .object({ name: z.string().min(1).max(40).optional(), gewicht: z.number().positive().max(20).optional() })
+    .safeParse(req.body);
+  const alt = await pool.query<{ name: string; schuljahr_id: number }>(
+    `SELECT t.name, t.schuljahr_id FROM pruefungstypen t
+       JOIN schuljahre j ON j.id = t.schuljahr_id
+      WHERE t.id = $1 AND j.user_id = $2`,
+    [id, req.userId],
+  );
+  if (!parsed.success || !alt.rowCount) {
+    fail(res, 404, 'not-found', 'Prüfungstyp nicht gefunden.');
+    return;
+  }
+  const vorher = alt.rows[0];
+  const name = parsed.data.name?.trim() ?? vorher.name;
+  const gewicht = parsed.data.gewicht ?? null;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'UPDATE pruefungstypen SET name = $2, gewicht = coalesce($3, gewicht) WHERE id = $1',
+      [id, name, gewicht],
+    );
+    /*
+     * Der Typ ist die Quelle der Gewichtung: bestehende Noten dieses Typs
+     * übernehmen den neuen Namen und das neue Gewicht. Sonst stünde im
+     * Schnitt eine andere Gewichtung als im Typ.
+     */
+    await client.query(
+      `UPDATE noten n SET art = $3, gewicht = coalesce($4, n.gewicht)
+         FROM faecher f
+        WHERE n.fach_id = f.id AND f.schuljahr_id = $1 AND lower(n.art) = lower($2)`,
+      [vorher.schuljahr_id, vorher.name, name, gewicht],
+    );
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+  res.json({ ok: true });
+});
+
+notenRouter.delete('/typen/:id', requireAuth, async (req: AuthRequest, res) => {
+  const id = Number(req.params.id);
+  // Noten bleiben stehen: sie behalten ihren Namen und ihre Gewichtung.
+  await pool.query(
+    `DELETE FROM pruefungstypen t USING schuljahre j
+      WHERE t.schuljahr_id = j.id AND t.id = $1 AND j.user_id = $2`,
+    [id, req.userId],
+  );
+  res.status(204).end();
+});
+
 const noteSchema = z.object({
   fachId: z.number().int(),
   titel: z.string().min(1).max(120),
@@ -215,22 +330,24 @@ notenRouter.post('/eintraege', requireAuth, async (req: AuthRequest, res) => {
     fail(res, 400, 'invalid-input', `Wert muss zwischen 0 und ${grenze} liegen.`);
     return;
   }
+  // Gibt es einen Prüfungstyp dieses Namens, gilt dessen Gewichtung.
+  const ausTyp = await gewichtAusTyp(d.fachId, d.art);
   const { rows } = await pool.query<{ id: number }>(
     `INSERT INTO noten (fach_id, titel, art, wert, gewicht, datum, notiz)
      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [d.fachId, d.titel, d.art, d.wert, d.gewicht, d.datum ?? null, d.notiz ?? null],
+    [d.fachId, d.titel, d.art, d.wert, ausTyp ?? d.gewicht, d.datum ?? null, d.notiz ?? null],
   );
   res.status(201).json({ id: rows[0].id });
 });
 
 notenRouter.patch('/eintraege/:id', requireAuth, async (req: AuthRequest, res) => {
   const id = Number(req.params.id);
-  const { rowCount } = await pool.query(
-    `SELECT 1 FROM noten n JOIN faecher f ON f.id = n.fach_id JOIN schuljahre j ON j.id = f.schuljahr_id
+  const eigen = await pool.query<{ fach_id: number }>(
+    `SELECT n.fach_id FROM noten n JOIN faecher f ON f.id = n.fach_id JOIN schuljahre j ON j.id = f.schuljahr_id
       WHERE n.id = $1 AND j.user_id = $2`,
     [id, req.userId],
   );
-  if (!rowCount) {
+  if (!eigen.rowCount) {
     fail(res, 404, 'not-found', 'Note nicht gefunden.');
     return;
   }
@@ -238,6 +355,11 @@ notenRouter.patch('/eintraege/:id', requireAuth, async (req: AuthRequest, res) =
   if (!parsed.success) {
     fail(res, 400, 'invalid-input', parsed.error.issues[0].message);
     return;
+  }
+  // Neuer Prüfungstyp heißt neue Gewichtung — die kommt vom Typ, nicht aus dem Formular.
+  if (parsed.data.art) {
+    const ausTyp = await gewichtAusTyp(eigen.rows[0].fach_id, parsed.data.art);
+    if (ausTyp !== null) parsed.data.gewicht = ausTyp;
   }
   const felder = Object.entries(parsed.data).filter(([, wert]) => wert !== undefined);
   if (felder.length) {

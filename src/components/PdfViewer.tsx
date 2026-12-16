@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Loader2, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
-import { api } from '../lib/api';
+import { ChevronLeft, ChevronRight, Download, FileDown, Loader2, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
+import { api, getToken } from '../lib/api';
 import { LEER, PdfZeichnen, type SeitenAnmerkungen, type Werkzeug } from './PdfZeichnen';
 import {
   MARKER_FARBEN,
@@ -22,11 +22,21 @@ import {
  *
  * Die Datei wird über den kurzlebigen Token geladen (fetch, damit auch der
  * Fall ohne Header funktioniert); gezeichnet wird auf eine Leinwand.
+ *
+ * Die Anmerkungen liegen als eigene Ebene beim Server und werden kurz nach
+ * jeder Änderung von selbst gesichert. Einen Speichern-Knopf gibt es nicht
+ * mehr, und nichts wird ins PDF eingebrannt — deshalb bleibt jede Stelle
+ * jederzeit verschiebbar, änderbar und löschbar. Wer das beschriftete Blatt
+ * als Datei braucht, holt es über „PDF mit Anmerkungen".
  */
 
 /** Breite einer Seite bei Zoom 1 (CSS-Pixel). */
 const BASIS_BREITE = 820;
 const ZOOM_SCHRITT = 1.25;
+/** Nach der letzten Änderung so lange warten, dann sichern. */
+const SICHERN_NACH_MS = 1_200;
+/** Spätestens nach dieser Zeit sichern, auch bei Dauerzeichnen. */
+const SICHERN_SPAETESTENS_MS = 8_000;
 
 /**
  * Zusatzdaten für pdf.js. Ohne diese Angaben fehlen Standardschriften,
@@ -85,7 +95,7 @@ export function PdfViewer({
 }: {
   url: string;
   name: string;
-  /** Kennung des Dokuments — wird zum Speichern der Anmerkungen gebraucht. */
+  /** Kennung des Dokuments — daran hängen die Anmerkungen. */
   nodeId?: string;
   /** Nur mit Schreibrecht erscheint die Werkzeugleiste. */
   darfBearbeiten?: boolean;
@@ -100,16 +110,15 @@ export function PdfViewer({
   const [gezeichnet, setGezeichnet] = useState(false);
   /**
    * Größe der gezeichneten Seite in CSS-Pixeln und der Faktor Punkte → Pixel.
-   * Die Zeichenebene darüber braucht beides, um Striche richtig zu platzieren
-   * und beim Speichern wieder in PDF-Punkte zurückzurechnen.
+   * Die Zeichenebene darüber braucht beides, um Striche richtig zu platzieren.
    */
   const [seitenGroesse, setSeitenGroesse] = useState({ breite: 0, hoehe: 0, skala: 1 });
   /** Anmerkungen je Seite; gespeichert wird in PDF-Punkten. */
   const [anmerkungen, setAnmerkungen] = useState<Record<number, SeitenAnmerkungen>>({});
   /**
-   * Spiegel des Stands für die Rückgängig-Kette. Ohne ihn müsste jeder Aufruf
-   * den Stand aus einer Closure nehmen, die beim Zeichnen längst veraltet ist —
-   * dann überschreibt ein schneller Strich den vorigen.
+   * Spiegel des Stands für die Rückgängig-Kette und für das Sichern. Ohne ihn
+   * müsste jeder Aufruf den Stand aus einer Closure nehmen, die beim Zeichnen
+   * längst veraltet ist — dann überschreibt ein schneller Strich den vorigen.
    */
   const anmerkungenStand = useRef<Record<number, SeitenAnmerkungen>>({});
   const verlauf = useRef<Array<Record<number, SeitenAnmerkungen>>>([]);
@@ -121,12 +130,113 @@ export function PdfViewer({
   const [farbe, setFarbe] = useState(STIFT_FARBEN[0]);
   const [staerke, setStaerke] = useState(STIFT_STAERKEN[0]);
   const [textGroesse, setTextGroesse] = useState(TEXT_GROESSEN[1]);
-  const [speichert, setSpeichert] = useState(false);
-  /** Erhöht sich nach dem Speichern: Datei neu laden, Zeichnung verwerfen. */
-  const [stand, setStand] = useState(0);
+  /** Zustand des automatischen Sicherns — der einzige Speicherhinweis. */
+  const [zustand, setZustand] = useState<'gespeichert' | 'speichert' | 'offen'>('gespeichert');
   const [hinweis, setHinweis] = useState<string | null>(null);
   const leinwand = useRef<HTMLCanvasElement | null>(null);
   const aufgabe = useRef<{ cancel: () => void } | null>(null);
+
+  /** Offene Änderungen, die noch nicht beim Server sind. */
+  const ungesichert = useRef(false);
+  /** Beginn der laufenden Änderungsserie — damit Dauerzeichnen nicht ewig wartet. */
+  const serieStart = useRef(0);
+  const sicherTimer = useRef<number | null>(null);
+  /** Aktuelle Kennung für das Sichern aus Timer- und Aufräumfunktionen. */
+  const idStand = useRef(nodeId);
+  idStand.current = nodeId;
+
+  /**
+   * Anmerkungen laden. Sie liegen als eigener Stand beim Server; das PDF
+   * selbst bleibt unverändert.
+   */
+  useEffect(() => {
+    if (!nodeId) return;
+    let abgebrochen = false;
+    setZustand('gespeichert');
+    void (async () => {
+      try {
+        const daten = await api<{ seiten: Record<string, SeitenAnmerkungen> }>(`/nodes/${nodeId}/annotate`);
+        if (abgebrochen) return;
+        const geladen: Record<number, SeitenAnmerkungen> = {};
+        for (const [nr, wert] of Object.entries(daten.seiten ?? {})) {
+          geladen[Number(nr)] = { striche: wert.striche ?? [], texte: wert.texte ?? [] };
+        }
+        anmerkungenStand.current = geladen;
+        verlauf.current = [];
+        zukunft.current = [];
+        ungesichert.current = false;
+        setAnmerkungen(geladen);
+        standMelden();
+      } catch (e) {
+        if (!abgebrochen) {
+          setHinweis(e instanceof Error ? e.message : 'Anmerkungen konnten nicht geladen werden.');
+        }
+      }
+    })();
+    return () => {
+      abgebrochen = true;
+    };
+  }, [nodeId]);
+
+  /** Anmerkungen sichern: der Stand ersetzt beim Server alles zu diesem Dokument. */
+  const sichere = useCallback(async () => {
+    const id = idStand.current;
+    if (!id || !ungesichert.current) return;
+    const seiten = Object.entries(anmerkungenStand.current)
+      .map(([nr, a]) => ({ seite: Number(nr), striche: a.striche, texte: a.texte }))
+      .filter((s) => s.striche.length || s.texte.length);
+    ungesichert.current = false;
+    setZustand('speichert');
+    try {
+      await api(`/nodes/${id}/annotate`, { method: 'PUT', body: { seiten } });
+      serieStart.current = 0;
+      setZustand(ungesichert.current ? 'offen' : 'gespeichert');
+    } catch (e) {
+      ungesichert.current = true;
+      setZustand('offen');
+      setHinweis(e instanceof Error ? e.message : 'Anmerkungen nicht gesichert — nächster Versuch folgt.');
+      // Erneut versuchen, solange die Seite offen bleibt.
+      if (sicherTimer.current) window.clearTimeout(sicherTimer.current);
+      sicherTimer.current = window.setTimeout(() => void sichere(), 5_000);
+    }
+  }, []);
+
+  /** Nach jeder Änderung: kurz warten, dann sichern (bei Dauerbetrieb spätestens nach 8 s). */
+  function planeSicherung() {
+    if (!darfBearbeiten || !idStand.current) return;
+    ungesichert.current = true;
+    setZustand('offen');
+    const jetzt = Date.now();
+    if (!serieStart.current) serieStart.current = jetzt;
+    if (sicherTimer.current) window.clearTimeout(sicherTimer.current);
+    const spaet = jetzt - serieStart.current > SICHERN_SPAETESTENS_MS;
+    sicherTimer.current = window.setTimeout(() => void sichere(), spaet ? 0 : SICHERN_NACH_MS);
+  }
+
+  // Beim Verlassen der Seite noch sichern — ohne Rückmeldung, aber ohne Verlust.
+  useEffect(() => {
+    function beimVerlassen() {
+      const id = idStand.current;
+      if (!id || !ungesichert.current) return;
+      const token = getToken();
+      if (!token) return;
+      const seiten = Object.entries(anmerkungenStand.current)
+        .map(([nr, a]) => ({ seite: Number(nr), striche: a.striche, texte: a.texte }))
+        .filter((s) => s.striche.length || s.texte.length);
+      void fetch(`/api/nodes/${id}/annotate`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seiten }),
+        keepalive: true,
+      });
+    }
+    window.addEventListener('beforeunload', beimVerlassen);
+    return () => {
+      window.removeEventListener('beforeunload', beimVerlassen);
+      if (sicherTimer.current) window.clearTimeout(sicherTimer.current);
+      beimVerlassen();
+    };
+  }, []);
 
   // Dokument laden (die Bytes kommen über den Token-Link)
   useEffect(() => {
@@ -174,8 +284,7 @@ export function PdfViewer({
     return () => {
       abgebrochen = true;
     };
-    // `stand` ändert sich nach dem Speichern der Anmerkungen — dann neu laden.
-  }, [url, ohneWasm, stand]);
+  }, [url, ohneWasm]);
 
   // Aktuelle Seite zeichnen
   useEffect(() => {
@@ -217,7 +326,7 @@ export function PdfViewer({
         aufgabe.current = null;
         if (!abgebrochen) {
           setGezeichnet(true);
-          // Für die Zeichenebene und die Umrechnung beim Speichern.
+          // Für die Zeichenebene und die Umrechnung in PDF-Punkte.
           setSeitenGroesse({ breite: Math.floor(viewport.width), hoehe: Math.floor(viewport.height), skala });
         }
       } catch (e) {
@@ -286,6 +395,7 @@ export function PdfViewer({
     anmerkungenStand.current = neu;
     setAnmerkungen(neu);
     if (mitVerlauf) standMelden();
+    planeSicherung();
   }
 
   const zurueck = useCallback(() => {
@@ -295,6 +405,8 @@ export function PdfViewer({
     anmerkungenStand.current = vorher;
     setAnmerkungen(vorher);
     standMelden();
+    planeSicherung();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const vor = useCallback(() => {
@@ -304,6 +416,8 @@ export function PdfViewer({
     anmerkungenStand.current = naechster;
     setAnmerkungen(naechster);
     standMelden();
+    planeSicherung();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** Farben und Stärken passend zum Werkzeug: ein Marker in Tinte wäre ein Balken. */
@@ -343,40 +457,38 @@ export function PdfViewer({
   }, [darfBearbeiten, vor, zurueck]);
 
   /**
-   * Anmerkungen ins PDF schreiben lassen.
+   * Fassung mit eingebrannten Anmerkungen herunterladen.
    *
-   * Der Browser kann ein PDF nicht ändern — der Server hängt die Striche und
-   * Texte mit pdf-lib hinein und sichert vorher eine Version. Danach wird die
-   * Datei neu geladen, damit das Ergebnis zu sehen ist; die Zeichnung im
-   * Browser wird verworfen, weil sie jetzt im PDF steckt.
+   * Vorher wurde dafür das Original überschrieben — danach ließ sich nichts
+   * mehr ändern. Jetzt entsteht die beschriftete Fassung als Kopie auf Abruf;
+   * das Dokument im Speicher bleibt unberührt.
    */
-  /** Seiten, auf denen etwas offen ist — Zahl am Speichern-Knopf. */
-  const geaenderteSeiten = Object.values(anmerkungen).filter((a) => a.striche.length || a.texte.length).length;
-
-  async function speichereAnmerkungen() {
-    const seiten = Object.entries(anmerkungen)
-      .map(([nr, a]) => ({ seite: Number(nr), striche: a.striche, texte: a.texte }))
-      .filter((s) => s.striche.length || s.texte.length);
-    if (!seiten.length || !nodeId) return;
-    setSpeichert(true);
-    setHinweis(null);
-    try {
-      const antwort = await api<{ anmerkungen: number; version: number }>(`/nodes/${nodeId}/annotate`, {
-        body: { seiten },
-      });
-      // Jetzt steckt alles im PDF — Zeichenebene und Verlauf leeren.
-      anmerkungenStand.current = {};
-      verlauf.current = [];
-      zukunft.current = [];
-      setAnmerkungen({});
-      standMelden();
-      setStand((s) => s + 1);
-      setHinweis(`${antwort.anmerkungen} Anmerkung(en) ins PDF geschrieben · Version ${antwort.version}`);
-    } catch (e) {
-      setHinweis(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
-    } finally {
-      setSpeichert(false);
+  async function exportiere() {
+    if (!nodeId) return;
+    // Erst sichern, damit der Export den eben gezeichneten Stand enthält.
+    if (ungesichert.current) {
+      if (sicherTimer.current) window.clearTimeout(sicherTimer.current);
+      await sichere();
+      if (ungesichert.current) {
+        setHinweis('Der Stand ist noch nicht gesichert — der Export ist unvollständig.');
+        return;
+      }
     }
+    const token = getToken();
+    const antwort = await fetch(`/api/nodes/${nodeId}/annotate/pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!antwort.ok) {
+      setHinweis('PDF mit Anmerkungen konnte nicht erzeugt werden.');
+      return;
+    }
+    const blob = await antwort.blob();
+    const link = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = link;
+    a.download = `${name.replace(/\.pdf$/i, '')} (beschriftet).pdf`;
+    a.click();
+    URL.revokeObjectURL(link);
   }
 
   if (fehler) {
@@ -416,9 +528,7 @@ export function PdfViewer({
           kannZurueck={kannZurueck}
           kannVor={kannVor}
           seiteLeeren={() => aendereSeite(() => LEER)}
-          onSpeichern={() => void speichereAnmerkungen()}
-          speichert={speichert}
-          anzahl={geaenderteSeiten}
+          zustand={zustand}
           darfBearbeiten={darfBearbeiten}
         />
       )}
@@ -449,7 +559,6 @@ export function PdfViewer({
                   staerke={staerke}
                   textGroesse={textGroesse}
                   darfBearbeiten={darfBearbeiten}
-                  stand={stand}
                 />
               )}
             </div>
@@ -508,10 +617,19 @@ export function PdfViewer({
             className="btn btn-ghost !px-2 !py-1"
             href={url}
             download={name}
-            title="Herunterladen und im PDF-Programm öffnen"
+            title="Originaldatei herunterladen"
           >
             <Download className="h-3.5 w-3.5" />
           </a>
+          {darfBearbeiten && nodeId && (
+            <button
+              className="btn btn-ghost !px-2 !py-1"
+              onClick={() => void exportiere()}
+              title="PDF mit den Anmerkungen herunterladen (Kopie, das Original bleibt unberührt)"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       )}
     </div>
