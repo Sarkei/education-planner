@@ -1933,23 +1933,27 @@ a.liste__zeile:hover {
   background: var(--ink);
 }
 
-/* Eingabefeld auf dem Blatt: sieht aus wie der Text, der später im PDF steht */
+/*
+ * Eingabefeld auf dem Blatt: unsichtbar und ohne Innenabstand — auf dem Blatt
+ * steht nur der Text, den man gerade tippt, samt Cursor. Vorher lag dort eine
+ * weiße Fläche mit Rahmen und Mindestbreite, die über den Blattinhalt ragte.
+ */
 .pdf-editor {
   display: block;
-  padding: 2px 4px;
-  border: 1px dashed var(--accent);
-  border-radius: 4px;
-  background: rgb(255 255 255 / 0.92);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: inherit;
   font-family: Helvetica, Arial, sans-serif;
+  font-variant-ligatures: none;
   outline: none;
   resize: none;
   overflow: hidden;
-  box-shadow: 0 4px 14px oklch(0 0 0 / 0.14);
-}
-
-.pdf-editor::placeholder {
-  color: oklch(0.55 0.02 285);
+  box-shadow: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
 .pdf-editor__kasten {
@@ -1958,10 +1962,14 @@ a.liste__zeile:hover {
 }
 
 .pdf-editor__aktionen {
+  position: absolute;
+  top: 100%;
+  left: 0;
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 4px;
+  margin-top: 6px;
+  white-space: nowrap;
 }
 
 .pdf-editor__knopf {
@@ -1970,14 +1978,11 @@ a.liste__zeile:hover {
   font-size: var(--t-xs);
 }
 
-.pdf-editor__hilfe {
-  padding: 2px 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 10.5px;
-  white-space: nowrap;
+/* Mit Maus und Tastatur gibt es Enter und Esc — dann bleibt das Blatt leer. */
+@media (pointer: fine) {
+  .pdf-editor__aktionen {
+    display: none;
+  }
 }
 
 @media (pointer: coarse) {

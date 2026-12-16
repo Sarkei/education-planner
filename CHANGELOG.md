@@ -6,6 +6,25 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.1.1] — 16.12.2026
+
+### Behoben
+- Eine Textstelle war nach dem Wegklicken nicht mehr zu bearbeiten: Ein Klick mit dem
+  Textwerkzeug legte eine neue, leere Stelle über die alte, statt sie zu öffnen. Jetzt öffnet
+  ein Klick auf vorhandenen Text genau diesen — mit Textwerkzeug wie mit „Auswahl", der Zeiger
+  zeigt es an. Anlegen geht weiterhin auf freier Fläche, Verschieben durch Ziehen.
+- Das Eingabefeld lag als weiße Fläche mit Rahmen, Schatten und 220 px Mindestbreite über dem
+  Blatt und ragte über den Text. Jetzt ist es unsichtbar — kein Grund, kein Rahmen, kein
+  Innenabstand, kein Platzhalter — und wächst mit dem Text, endet aber am Blattrand: nur Cursor
+  und Text stehen auf der Seite, wie im Reader.
+
+### Geändert
+- Getippter Text steht sofort in der Anmerkung; das Abschließen bricht nur noch auf Blattbreite
+  um. Damit geht nichts verloren, wenn man danach die Seite wechselt, ein Werkzeug wählt oder
+  speichert. `Esc` verwirft die Änderung, `Enter` oder ein Klick daneben behält sie.
+- „Fertig"/„Abbrechen" erscheinen nur noch am Finger; mit Maus und Tastatur genügen Enter, Esc
+  und der Klick daneben.
+
 ## [3.0.3] — 14.12.2026
 
 ### Behoben

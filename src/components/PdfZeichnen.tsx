@@ -122,6 +122,10 @@ type Editor = {
   farbe: string;
   /** Index in `texte`, wenn eine bestehende Anmerkung bearbeitet wird. */
   index: number | null;
+  /** Platz bis zum Blattrand in PDF-Punkten — dafür wird beim Abschließen umbrochen. */
+  maxBreite: number;
+  /** Text beim Öffnen; `null` bei einer neuen Stelle. Grundlage für „Abbrechen". */
+  start: string | null;
 };
 
 type Props = {
@@ -169,6 +173,14 @@ export function PdfZeichnen({
   const zug = useRef<{ start: Punkt; x0: number; y0: number; index: number; bewegt: boolean } | null>(null);
   const radiert = useRef(false);
   const feld = useRef<HTMLTextAreaElement | null>(null);
+  /**
+   * Der Klick, der den Editor schließt, darf nicht gleich die nächste Stelle
+   * anlegen: Das Schließen läuft vor dem Klick auf dem Blatt, und der Klick
+   * sieht dann noch den alten Stand. Einmal schlucken genügt.
+   */
+  const schloss = useRef(false);
+  /** Zeiger über einer vorhandenen Textstelle — zeigt an, dass sie sich öffnen lässt. */
+  const [ueberText, setUeberText] = useState(false);
 
   // Nach dem Speichern ist die Datei neu geladen — Editor schließen.
   useEffect(() => {
@@ -176,6 +188,7 @@ export function PdfZeichnen({
   }, [stand]);
 
   // Seitenwechsel: einen offenen Editor nicht auf die neue Seite schleppen.
+  // Der Text steht längst in den Anmerkungen, es geht nur um die Anzeige.
   useEffect(() => {
     setEditor(null);
   }, [seite]);
@@ -187,6 +200,34 @@ export function PdfZeichnen({
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   }, [editor]);
+
+  // Werkzeugwechsel beendet die Bearbeitung; der Text bleibt dabei stehen.
+  useEffect(() => {
+    abschliessen();
+    // Nur beim Wechsel des Werkzeugs — `abschliessen` arbeitet mit dem Stand dieses Aufrufs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [werkzeug]);
+
+  /*
+   * Klick daneben beendet die Bearbeitung, wie im Reader. Auf dem Blatt selbst
+   * reicht der Griff dort, aber auch ein Klick auf die Werkzeugleiste oder den
+   * grauen Rand soll den Text stehen lassen statt ihn offen zu lassen.
+   */
+  useEffect(() => {
+    if (!editor) return;
+    function daneben(e: PointerEvent) {
+      const ziel = e.target as HTMLElement | null;
+      if (ziel?.closest('.pdf-editor__kasten')) return;
+      if (ziel?.tagName === 'CANVAS') schloss.current = true;
+      abschliessen();
+    }
+    window.addEventListener('pointerdown', daneben, true);
+    return () => window.removeEventListener('pointerdown', daneben, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+
+  /** Index der Textstelle, die gerade im Editor steht — sonst -1. */
+  const editorIndex = editor?.index ?? -1;
 
   // Alles neu zeichnen, wenn sich Seite, Größe oder Inhalt ändert.
   useEffect(() => {
@@ -239,8 +280,11 @@ export function PdfZeichnen({
     }
 
     ctx.globalAlpha = 1;
-    for (const t of eigene.texte) {
-      const { zeilen, breite: textBreite, hoehe: textHoehe } = textMasse(t);
+    eigene.texte.forEach((t, index) => {
+      // Die Stelle, die gerade bearbeitet wird, zeichnet das Eingabefeld —
+      // sonst stünde der Text doppelt auf dem Blatt.
+      if (index === editorIndex) return;
+      const { zeilen } = textMasse(t);
       const x = t.x * skala;
       const y = t.y * skala;
       ctx.fillStyle = t.farbe;
@@ -249,16 +293,8 @@ export function PdfZeichnen({
       zeilen.forEach((zeile, z) => {
         ctx.fillText(zeile, x, y + z * t.groesse * ZEILENHOEHE * skala);
       });
-      // Umriss nur beim Auswahlwerkzeug: zeigt, was sich anfassen lässt.
-      if (werkzeug === 'auswahl') {
-        ctx.strokeStyle = 'rgba(99, 91, 255, 0.55)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 3]);
-        ctx.strokeRect(x - 2, y - 2, textBreite * skala + 4, textHoehe * skala + 4);
-        ctx.setLineDash([]);
-      }
-    }
-  }, [eigene, breite, hoehe, skala, seite, werkzeug]);
+    });
+  }, [eigene, breite, hoehe, skala, seite, werkzeug, editorIndex]);
 
   /** Mausposition in PDF-Punkten (Ursprung oben links). */
   function punktAus(e: React.PointerEvent<HTMLCanvasElement>): Punkt {
@@ -293,56 +329,93 @@ export function PdfZeichnen({
 
   function oeffneEditor(p: Punkt, index: number | null) {
     const vorhanden = index === null ? null : eigene.texte[index];
+    const x = vorhanden ? vorhanden.x : p.x;
+    const y = vorhanden ? vorhanden.y : p.y;
     setEditor({
-      x: vorhanden ? vorhanden.x : p.x,
-      y: vorhanden ? vorhanden.y : p.y,
+      x,
+      y,
       text: vorhanden ? vorhanden.text : '',
       groesse: vorhanden ? vorhanden.groesse : textGroesse,
       farbe: vorhanden ? vorhanden.farbe : farbe,
       index,
+      // Platz bis zum Blattrand: dort bricht der Text später um.
+      maxBreite: Math.max(40, breite / skala - x - 4),
+      start: vorhanden ? vorhanden.text : null,
     });
-    requestAnimationFrame(() => feld.current?.focus());
+    schloss.current = false;
+    // Cursor ans Ende: Weiterschreiben ist der häufigere Fall als Ersetzen.
+    requestAnimationFrame(() => {
+      const el = feld.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
   }
 
-  function editorSichern() {
+  /**
+   * Tippen schreibt sofort in die Anmerkung — wie im Reader. Damit geht nichts
+   * verloren, egal ob danach geklickt, die Seite gewechselt oder gespeichert
+   * wird; das Abschließen räumt nur noch auf.
+   */
+  function schreibe(wert: string) {
     if (!editor) return;
-    const rand = 4;
-    const text = umbrechen(editor.text.trimEnd(), editor.groesse, Math.max(40, breite / skala - editor.x - rand));
-    const leer = text.trim().length === 0;
     if (editor.index === null) {
-      if (!leer) {
-        aendere((alt) => ({
-          ...alt,
-          texte: [
-            ...alt.texte,
-            { x: editor.x, y: editor.y, text, groesse: editor.groesse, farbe: editor.farbe },
-          ],
-        }));
+      if (!wert.trim()) {
+        setEditor({ ...editor, text: wert });
+        return;
       }
-    } else if (leer) {
-      aendere((alt) => ({ ...alt, texte: alt.texte.filter((_, i) => i !== editor.index) }));
-    } else {
-      aendere((alt) => ({
-        ...alt,
-        texte: alt.texte.map((t, i) =>
-          i === editor.index ? { ...t, text, groesse: editor.groesse, farbe: editor.farbe } : t,
-        ),
-      }));
+      merken();
+      const index = eigene.texte.length;
+      const neu: TextAnmerkung = {
+        x: editor.x,
+        y: editor.y,
+        text: wert,
+        groesse: editor.groesse,
+        farbe: editor.farbe,
+      };
+      aendere((alt) => ({ ...alt, texte: [...alt.texte, neu] }), false);
+      setEditor({ ...editor, text: wert, index });
+      return;
     }
+    const i = editor.index;
+    aendere(
+      (alt) => ({ ...alt, texte: alt.texte.map((t, k) => (k === i ? { ...t, text: wert } : t)) }),
+      false,
+    );
+    setEditor({ ...editor, text: wert });
+  }
+
+  /**
+   * Bearbeitung beenden: Text auf Blattbreite umbrechen, leere Stellen
+   * entfernen. `verwerfen` stellt den Stand beim Öffnen wieder her.
+   */
+  function abschliessen(verwerfen = false) {
+    const e = editor;
+    if (!e) return;
     setEditor(null);
+    if (e.index === null) return;
+    const i = e.index;
+    const neu = verwerfen ? e.start : umbrechen(e.text.trimEnd(), e.groesse, e.maxBreite);
+    aendere((alt) => {
+      if (neu === null || !neu.trim()) return { ...alt, texte: alt.texte.filter((_, k) => k !== i) };
+      return { ...alt, texte: alt.texte.map((t, k) => (k === i ? { ...t, text: neu } : t)) };
+    }, false);
   }
 
   function runter(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!darfBearbeiten) return;
-    // Ein offener Editor hat Vorrang: der Klick schließt ihn nur.
-    if (editor) {
-      editorSichern();
+    // Der Klick, der den Editor gerade geschlossen hat, gehört nicht dem Blatt.
+    if (schloss.current) {
+      schloss.current = false;
       return;
     }
+    if (editor) return;
     const p = punktAus(e);
+    const treffer = textUnter(p);
 
     if (werkzeug === 'text') {
-      oeffneEditor(p, null);
+      // Anklicken heißt ändern, nicht eine zweite Stelle darüber legen.
+      oeffneEditor(p, treffer);
       return;
     }
 
@@ -354,11 +427,10 @@ export function PdfZeichnen({
     }
 
     if (werkzeug === 'auswahl') {
-      const i = textUnter(p);
-      if (i === null) return;
+      if (treffer === null) return;
       e.currentTarget.setPointerCapture(e.pointerId);
-      const t = eigene.texte[i];
-      zug.current = { start: p, x0: t.x, y0: t.y, index: i, bewegt: false };
+      const t = eigene.texte[treffer];
+      zug.current = { start: p, x0: t.x, y0: t.y, index: treffer, bewegt: false };
       return;
     }
 
@@ -400,6 +472,13 @@ export function PdfZeichnen({
       return;
     }
 
+    if (!zeichnet.current && (werkzeug === 'text' || werkzeug === 'auswahl')) {
+      // Ohne Umriss auf dem Blatt ist der Zeiger der einzige Hinweis darauf,
+      // dass sich eine Textstelle anklicken lässt.
+      const darueber = textUnter(p) !== null;
+      setUeberText((alt) => (alt === darueber ? alt : darueber));
+    }
+
     if (!zeichnet.current || strichIndex.current === null) return;
     const index = strichIndex.current;
     aendere((alt) => {
@@ -433,7 +512,9 @@ export function PdfZeichnen({
         ? 'crosshair'
         : werkzeug === 'radierer'
           ? 'cell'
-          : 'default';
+          : ueberText
+            ? 'text'
+            : 'default';
 
   return (
     <>
@@ -461,41 +542,56 @@ export function PdfZeichnen({
           style={{
             left: editor.x * skala,
             top: editor.y * skala,
-            maxWidth: Math.max(120, breite - editor.x * skala),
+            maxWidth: Math.max(40, editor.maxBreite * skala),
           }}
         >
           <textarea
             ref={feld}
             className="pdf-editor"
+            /*
+             * Das Feld ist unsichtbar: nur der Cursor und der getippte Text
+             * stehen auf dem Blatt, keine weiße Fläche darüber. Die Breite
+             * folgt dem Text und endet spätestens am Blattrand, damit der
+             * Umbruch dort sitzt, wo er später im PDF steht.
+             */
             style={{
               fontSize: editor.groesse * skala,
               lineHeight: ZEILENHOEHE,
               color: editor.farbe,
-              minWidth: Math.min(220, Math.max(120, breite - editor.x * skala)),
+              caretColor: editor.farbe,
+              width: Math.min(
+                Math.max(
+                  10,
+                  (Math.max(0, ...editor.text.split('\n').map((z) => zeilenBreite(z, editor.groesse))) +
+                    editor.groesse * 0.6) *
+                    skala,
+                ),
+                editor.maxBreite * skala,
+              ),
             }}
             rows={1}
             value={editor.text}
-            placeholder="Text eingeben …"
-            onChange={(e) => setEditor({ ...editor, text: e.target.value })}
+            spellCheck={false}
+            onChange={(e) => schreibe(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                editorSichern();
+                abschliessen();
               }
               if (e.key === 'Escape') {
                 e.preventDefault();
-                setEditor(null);
+                abschliessen(true);
               }
             }}
           />
+          {/* Nur am Finger nötig: dort gibt es keine Tastatur mit Enter. */}
           <div className="pdf-editor__aktionen">
-            <button className="btn btn-primary pdf-editor__knopf" onPointerDown={(e) => e.preventDefault()} onClick={editorSichern}>
+            <button className="btn btn-primary pdf-editor__knopf" onPointerDown={(e) => e.preventDefault()} onClick={() => abschliessen()}>
               Fertig
             </button>
-            <button className="btn btn-ghost pdf-editor__knopf" onPointerDown={(e) => e.preventDefault()} onClick={() => setEditor(null)}>
+            <button className="btn btn-ghost pdf-editor__knopf" onPointerDown={(e) => e.preventDefault()} onClick={() => abschliessen(true)}>
               Abbrechen
             </button>
-            <span className="pdf-editor__hilfe">Enter speichert · Shift+Enter neue Zeile</span>
           </div>
         </div>
       )}
