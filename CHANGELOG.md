@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.4.3] — 16.12.2026
+
+### Geändert
+- **Der Dateibaum am Handy öffnet im Vollbild.** Bisher war der Ausklapper 19 rem
+  breit (maximal 85 % der Breite); bei 10 px Einzug je Ebene waren ab der dritten
+  Ebene Ordnernamen abgeschnitten. Jetzt füllt er den Bildschirm samt sicherer
+  Ränder, oben eine feste Zeile mit Titel und Schließen-Knopf, darunter die
+  Knopfleiste und der scrollende Baum. Ein Tipp auf einen Ordner oder eine Datei
+  schließt ihn wie bisher.
+
 ## [3.4.2] — 16.12.2026
 
 ### Geändert

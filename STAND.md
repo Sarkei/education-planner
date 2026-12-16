@@ -1,4 +1,4 @@
-# Stand Education Planner — 16.12.2026 (3.4.2)
+# Stand Education Planner — 16.12.2026 (3.4.3)
 
 ## Läuft
 
@@ -25,6 +25,8 @@
 
 ## Zuletzt geändert
 
+- 16.12.2026 — 3.4.3: Der Dateibaum am Handy öffnet im Vollbild; vorher 19 rem
+  breit, wodurch ab der dritten Ebene keine Namen mehr lesbar waren.
 - 16.12.2026 — 3.4.2: „Dateien" zeigt nur noch den Sync-Ordner (keine
   Ablage-Altlasten im Baum), „Neue Datei" legt Textdateien im Sync an
   (`POST /api/nas/datei`), alte Ordnerauswahl wird verworfen.

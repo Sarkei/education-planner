@@ -835,19 +835,34 @@ export function FilesPage() {
         )}
 
         {drawerOpen && (
-          /* z-60: über der unteren Leiste (z-50), sonst verdecken die fünf Ziele
-             die letzten Baumzeilen; unter Blatt (80) und Dialog (70). */
-          <div className="fixed inset-0 z-[60] md:hidden">
-            <div className="absolute inset-0 bg-black/50" onClick={() => setDrawerOpen(false)} />
-            <aside className="absolute inset-y-0 left-0 flex min-h-0 w-[19rem] max-w-[85vw] flex-col overflow-hidden border-r border-[var(--line)] bg-[var(--bg)] p-3">
-              <div className="mb-2 flex shrink-0 items-center justify-between">
-                <p className="serif text-[15px]">Dateien</p>
-                <button className="btn btn-ghost !px-2 !py-1" onClick={() => setDrawerOpen(false)} title="Baum schließen">
-                  <PanelLeftClose className="h-4 w-4" />
-                </button>
-              </div>
-              {treeBlock}
-            </aside>
+          /*
+           * Der Ausklapper füllt den ganzen Bildschirm (seit 3.4.3). Bei 19 rem
+           * Breite fraß der Einzug von 10 px je Ebene den Platz: ab der dritten
+           * Ebene waren die Namen abgeschnitten und nicht mehr unterscheidbar.
+           * Vollbild gibt jeder Ebene die volle Breite, ohne den Einzug zu
+           * verkleinern. Ein Tipp auf Ordner oder Datei schließt ihn wie bisher.
+           *
+           * z-60: über der unteren Leiste (z-50), sonst verdecken die fünf Ziele
+           * die letzten Baumzeilen; unter Blatt (80) und Dialog (70).
+           */
+          <div
+            className="fixed inset-0 z-[60] flex min-h-0 flex-col overflow-hidden bg-[var(--bg)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Dateibaum"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
+              <p className="serif text-[15px]">Dateien</p>
+              <button
+                className="btn btn-ghost !min-h-11 !min-w-11 !px-0"
+                onClick={() => setDrawerOpen(false)}
+                title="Baum schließen"
+                aria-label="Baum schließen"
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3">{treeBlock}</div>
           </div>
         )}
 
