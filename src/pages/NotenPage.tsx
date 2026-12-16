@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, GraduationCap, Loader2, Plus, Tags, Trash2 } from 'lucide-react';
+import { BookOpen, GraduationCap, Loader2, Pencil, Plus, Tags, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { PageHead, Shell } from '../components/Shell';
 import { Modal } from '../components/Modal';
@@ -17,7 +17,17 @@ type Note = {
 /** Prüfungstyp eines Schuljahres: Name und feste Gewichtung. */
 type Typ = { id: number; name: string; gewicht: number };
 
-type Fach = { id: number; name: string; position: number; schnitt: number | null; noten: Note[] };
+type Fach = {
+  id: number;
+  name: string;
+  position: number;
+  schnitt: number | null;
+  /** Lehrkräfte des Fachs — zwei sind der Normalfall, jede schreibt eigene Prüfungen. */
+  lehrer: string[];
+  /** Prüfungstypen, die in diesem Fach gelten; leer heißt: alle des Schuljahrs. */
+  typen: string[];
+  noten: Note[];
+};
 type Jahr = {
   id: number;
   name: string;
@@ -28,6 +38,16 @@ type Jahr = {
   typen: Typ[];
   faecher: Fach[];
 };
+
+/** Zeile im Bearbeiten-Dialog; `id` fehlt bei neuen Einträgen. */
+type PlanTyp = { key: string; id: number | null; name: string; gewicht: string };
+type PlanFach = { key: string; id: number | null; name: string; lehrer: string[]; typen: string[] };
+
+let planZaehler = 0;
+function neuerPlanKey(): string {
+  planZaehler += 1;
+  return `plan-${planZaehler}`;
+}
 
 function noteAnzeigen(wert: number, system: 'noten' | 'punkte'): string {
   if (system === 'noten') return Number(wert).toFixed(1).replace('.', ',');
@@ -49,16 +69,15 @@ export function NotenPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [jahrDialog, setJahrDialog] = useState(false);
-  const [fachDialog, setFachDialog] = useState(false);
   const [notenDialog, setNotenDialog] = useState<Fach | null>(null);
-  const [typenDialog, setTypenDialog] = useState(false);
   const [jahrForm, setJahrForm] = useState({ name: '', system: 'noten' as 'noten' | 'punkte' });
-  const [fachName, setFachName] = useState('');
   const [noteForm, setNoteForm] = useState({ titel: '', art: '', wert: '', gewicht: '1', datum: '' });
-  const [typForm, setTypForm] = useState({ name: '', gewicht: '1' });
-  /** Eingaben der Typenliste, solange sie bearbeitet werden. */
-  const [typEdit, setTypEdit] = useState<Record<number, { name: string; gewicht: string }>>({});
   const [busy, setBusy] = useState(false);
+  /** Bearbeiten-Dialog: Fächer, Lehrkräfte und Prüfungstypen eines Schuljahrs. */
+  const [planOffen, setPlanOffen] = useState(false);
+  const [planTypen, setPlanTypen] = useState<PlanTyp[]>([]);
+  const [planFaecher, setPlanFaecher] = useState<PlanFach[]>([]);
+  const [lehrerEingabe, setLehrerEingabe] = useState<Record<string, string>>({});
 
   const laden = useCallback(async () => {
     try {
@@ -79,16 +98,6 @@ export function NotenPage() {
 
   const jahr = jahre.find((j) => j.id === aktiv) ?? null;
 
-  // Beim Öffnen der Typenliste die Eingaben aus dem Serverstand füllen.
-  useEffect(() => {
-    if (!jahr) return;
-    setTypEdit(
-      Object.fromEntries(
-        jahr.typen.map((t) => [t.id, { name: t.name, gewicht: gewichtAnzeigen(t.gewicht) }]),
-      ),
-    );
-  }, [jahr?.id, jahr?.typen]);
-
   async function jahrAnlegen() {
     if (!jahrForm.name.trim()) return;
     setBusy(true);
@@ -107,29 +116,15 @@ export function NotenPage() {
     }
   }
 
-  async function fachAnlegen() {
-    if (!jahr || !fachName.trim()) return;
-    setBusy(true);
-    try {
-      await api('/noten/faecher', { body: { schuljahrId: jahr.id, name: fachName.trim() } });
-      setFachDialog(false);
-      setFachName('');
-      await laden();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Fach konnte nicht angelegt werden.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /** Gewählter Prüfungstyp der Eingabemaske — seine Gewichtung gilt fest. */
-  const gewaehlterTyp = jahr?.typen.find((t) => t.name === noteForm.art) ?? null;
+  /** Typen, die im offenen Fach gelten, und der gewählte davon (Gewicht ist fest). */
+  const fachTypen = typenImFach(notenDialog);
+  const gewaehlterTyp = fachTypen.find((t) => t.name === noteForm.art) ?? null;
 
   function notenDialogOeffnen(fach: Fach) {
     setNotenDialog(fach);
     setNoteForm({
       titel: '',
-      art: jahr?.typen[0]?.name ?? '',
+      art: typenImFach(fach)[0]?.name ?? '',
       wert: '',
       gewicht: '1',
       datum: '',
@@ -144,7 +139,7 @@ export function NotenPage() {
       setError(`Wert muss zwischen 0 und ${grenze} liegen.`);
       return;
     }
-    if (jahr.typen.length && !gewaehlterTyp) {
+    if (fachTypen.length && !gewaehlterTyp) {
       setError('Bitte einen Prüfungstyp wählen.');
       return;
     }
@@ -184,56 +179,115 @@ export function NotenPage() {
     await laden();
   }
 
-  async function typAnlegen() {
-    if (!jahr || !typForm.name.trim()) return;
-    const gewicht = Number(typForm.gewicht.replace(',', '.')) || 1;
+  /** Prüfungstypen, die in einem Fach zur Wahl stehen. */
+  function typenImFach(fach: Fach | null): Typ[] {
+    if (!jahr) return [];
+    if (!fach || fach.typen.length === 0) return jahr.typen;
+    return jahr.typen.filter((t) => fach.typen.includes(t.name));
+  }
+
+  /** Bearbeiten-Dialog mit dem aktuellen Stand des Schuljahrs füllen. */
+  function planOeffnen(): void {
+    if (!jahr) return;
+    setPlanTypen(
+      jahr.typen.map((t) => ({ key: neuerPlanKey(), id: t.id, name: t.name, gewicht: gewichtAnzeigen(t.gewicht) })),
+    );
+    setPlanFaecher(
+      jahr.faecher.map((f) => ({
+        key: neuerPlanKey(),
+        id: f.id,
+        name: f.name,
+        lehrer: [...f.lehrer],
+        typen: [...f.typen],
+      })),
+    );
+    setLehrerEingabe({});
+    setError(null);
+    setPlanOffen(true);
+  }
+
+  function planTypAendern(key: string, aenderung: Partial<PlanTyp>): void {
+    setPlanTypen((alt) => alt.map((t) => (t.key === key ? { ...t, ...aenderung } : t)));
+  }
+
+  function planFachAendern(key: string, aenderung: Partial<PlanFach>): void {
+    setPlanFaecher((alt) => alt.map((f) => (f.key === key ? { ...f, ...aenderung } : f)));
+  }
+
+  /** Lehrkraft zu einem Fach hinzufügen — mehrere sind ausdrücklich vorgesehen. */
+  function lehrerHinzu(fach: PlanFach): void {
+    const name = (lehrerEingabe[fach.key] ?? '').trim();
+    if (!name || fach.lehrer.includes(name)) return;
+    planFachAendern(fach.key, { lehrer: [...fach.lehrer, name] });
+    setLehrerEingabe((alt) => ({ ...alt, [fach.key]: '' }));
+  }
+
+  function lehrerWeg(fach: PlanFach, name: string): void {
+    planFachAendern(fach.key, { lehrer: fach.lehrer.filter((l) => l !== name) });
+  }
+
+  /** Prüfungstyp im Fach an- oder abwählen; ohne Auswahl gelten alle Typen. */
+  function fachTypUmschalten(fach: PlanFach, name: string): void {
+    planFachAendern(fach.key, {
+      typen: fach.typen.includes(name) ? fach.typen.filter((t) => t !== name) : [...fach.typen, name],
+    });
+  }
+
+  /** Fach entfernen — seine Noten gehen mit, deshalb vorher fragen. */
+  function planFachWeg(fach: PlanFach): void {
+    const alt = jahr?.faecher.find((f) => f.id === fach.id);
+    const noten = alt ? alt.noten.length : 0;
+    if (noten > 0 && !confirm(`„${fach.name}“ samt ${noten} ${noten === 1 ? 'Note' : 'Noten'} löschen?`)) return;
+    setPlanFaecher((liste) => liste.filter((f) => f.key !== fach.key));
+  }
+
+  /**
+   * Alles auf einmal sichern: Typen, Fächer, Lehrkräfte und die Typauswahl je
+   * Fach. Was im Dialog fehlt, wird gelöscht — Fächer samt Noten.
+   */
+  async function planSpeichern(): Promise<void> {
+    if (!jahr) return;
+    const typen: Array<{ id: number | null; name: string; gewicht: number }> = [];
+    for (const typ of planTypen) {
+      const name = typ.name.trim();
+      if (!name) continue;
+      const gewicht = Number(typ.gewicht.replace(',', '.'));
+      if (!Number.isFinite(gewicht) || gewicht <= 0) {
+        setError(`Gewichtung von „${name}“ muss größer als 0 sein.`);
+        return;
+      }
+      typen.push({ id: typ.id, name, gewicht });
+    }
+    const faecher: Array<{ id: number | null; name: string; lehrer: string[]; typen: string[] }> = [];
+    for (const fach of planFaecher) {
+      const name = fach.name.trim();
+      if (!name) continue;
+      faecher.push({
+        id: fach.id,
+        name,
+        lehrer: fach.lehrer,
+        typen: fach.typen.filter((t) => typen.some((x) => x.name.toLowerCase() === t.toLowerCase())),
+      });
+    }
+    const bleibt = new Set(faecher.map((f) => f.id).filter((id): id is number => id !== null));
+    const weg = jahr.faecher.filter((f) => !bleibt.has(f.id));
+    if (weg.length) {
+      const namen = weg.map((f) => f.name).join(', ');
+      const noten = weg.reduce((summe, f) => summe + f.noten.length, 0);
+      if (!confirm(`${namen} wird gelöscht${noten ? ` — samt ${noten} ${noten === 1 ? 'Note' : 'Noten'}` : ''}. Fortfahren?`)) {
+        return;
+      }
+    }
     setBusy(true);
     try {
-      await api('/noten/typen', {
-        body: { schuljahrId: jahr.id, name: typForm.name.trim(), gewicht },
-      });
-      setTypForm({ name: '', gewicht: '1' });
+      await api(`/noten/jahre/${jahr.id}/plan`, { method: 'PUT', body: { typen, faecher } });
+      setPlanOffen(false);
       await laden();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Prüfungstyp konnte nicht angelegt werden.');
+      setError(e instanceof Error ? e.message : 'Schuljahr konnte nicht gespeichert werden.');
     } finally {
       setBusy(false);
     }
-  }
-
-  /** Änderung an einem Typ sichern — Name und Gewicht gelten dann auch für alte Noten. */
-  async function typSichern(t: Typ, feld: 'name' | 'gewicht') {
-    const eingabe = typEdit[t.id];
-    if (!eingabe) return;
-    const name = eingabe.name.trim();
-    const gewicht = Number(eingabe.gewicht.replace(',', '.'));
-    if (!name) {
-      setError('Name des Prüfungstyps darf nicht leer sein.');
-      await laden();
-      return;
-    }
-    if (!Number.isFinite(gewicht) || gewicht <= 0) {
-      setError('Gewichtung muss größer als 0 sein.');
-      await laden();
-      return;
-    }
-    if (name === t.name && gewicht === t.gewicht) return;
-    try {
-      await api(`/noten/typen/${t.id}`, {
-        method: 'PATCH',
-        body: feld === 'name' ? { name } : { gewicht },
-      });
-      await laden();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Prüfungstyp konnte nicht geändert werden.');
-      await laden();
-    }
-  }
-
-  async function typLoeschen(t: Typ) {
-    if (!confirm(`Prüfungstyp „${t.name}" löschen? Die Noten bleiben, behalten aber ihre Gewichtung.`)) return;
-    await api(`/noten/typen/${t.id}`, { method: 'DELETE' });
-    await laden();
   }
 
   return (
@@ -245,9 +299,16 @@ export function NotenPage() {
             title="Noten"
             hint="Schuljahre mit Fächern und Einzelnoten. Prüfungstypen legen fest, wie stark eine Art zählt; beim Eintragen ist die Gewichtung deshalb fest."
             action={
-              <button className="btn btn-primary" onClick={() => setJahrDialog(true)}>
-                <GraduationCap className="h-4 w-4" /> Schuljahr
-              </button>
+              <>
+                {jahr && (
+                  <button className="btn btn-soft" onClick={planOeffnen}>
+                    <Pencil className="h-4 w-4" /> Bearbeiten
+                  </button>
+                )}
+                <button className="btn btn-primary" onClick={() => setJahrDialog(true)}>
+                  <GraduationCap className="h-4 w-4" /> Schuljahr
+                </button>
+              </>
             }
           />
 
@@ -323,18 +384,13 @@ export function NotenPage() {
                       : 'Gewichteter Schnitt der Fächer, 1,0 ist die beste Note.'}
                   </p>
 
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mb-2">
                     <p className="abschnitt-titel !mb-0">Prüfungstypen</p>
-                    <button className="btn btn-soft" onClick={() => setTypenDialog(true)}>
-                      <Tags /> Typen
-                    </button>
                   </div>
                   {jahr.typen.length === 0 ? (
                     <p className="mb-4 text-[11px] text-muted">
-                      Noch keine Typen — beim Eintragen wählst du dann Art und Gewicht frei.{' '}
-                      <button className="underline" onClick={() => setTypenDialog(true)}>
-                        Typen anlegen
-                      </button>
+                      Noch keine Typen — beim Eintragen wählst du dann Art und Gewicht frei. Anlegen und
+                      gewichten über „Bearbeiten“ oben.
                     </p>
                   ) : (
                     <p className="mb-4 flex flex-wrap gap-1.5">
@@ -346,19 +402,19 @@ export function NotenPage() {
                     </p>
                   )}
 
-                  <div className="mb-2 flex items-center justify-between">
+                  <div className="mb-2">
                     <p className="abschnitt-titel !mb-0">Fächer</p>
-                    <button className="btn btn-soft" onClick={() => setFachDialog(true)}>
-                      <Plus /> Fach
-                    </button>
                   </div>
 
                   {jahr.faecher.length === 0 ? (
                     <div className="leer">
                       <div className="leer__titel">Noch keine Fächer</div>
-                      <p className="leer__satz">Leg das erste an — z. B. Netzwerktechnik oder Deutsch.</p>
-                      <button className="btn btn-primary" onClick={() => setFachDialog(true)}>
-                        <Plus /> Fach anlegen
+                      <p className="leer__satz">
+                        Leg das erste an — z. B. Netzwerktechnik oder Deutsch. Fächer, Lehrkräfte und
+                        Prüfungstypen stehen zusammen unter „Bearbeiten“.
+                      </p>
+                      <button className="btn btn-primary" onClick={planOeffnen}>
+                        <Pencil /> Fächer eintragen
                       </button>
                     </div>
                   ) : (
@@ -366,7 +422,12 @@ export function NotenPage() {
                       {jahr.faecher.map((fach) => (
                         <div key={fach.id} className="card overflow-hidden">
                           <div className="fach__kopf flex items-center gap-2 border-b border-[var(--line)] px-3 py-2">
-                            <p className="min-w-0 flex-1 truncate text-[13px] font-semibold">{fach.name}</p>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[13px] font-semibold">{fach.name}</p>
+                              {fach.lehrer.length > 0 && (
+                                <p className="truncate text-[10.5px] text-muted">{fach.lehrer.join(' · ')}</p>
+                              )}
+                            </div>
                             <span className="badge badge--accent tabular-nums">{schnittAnzeigen(fach.schnitt)}</span>
                             <button
                               className="iconbtn"
@@ -451,87 +512,188 @@ export function NotenPage() {
         </Modal>
       )}
 
-      {fachDialog && (
-        <Modal title="Fach anlegen" subtitle={jahr?.name} onClose={() => setFachDialog(false)}>
-          <div className="space-y-3">
-            <div>
-              <label className="label">Name</label>
-              <input
-                className="input"
-                autoFocus
-                value={fachName}
-                onChange={(e) => setFachName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && void fachAnlegen()}
-                placeholder="z. B. LF4 Netzwerktechnik"
-              />
-            </div>
-            <button className="btn btn-primary w-full" onClick={() => void fachAnlegen()} disabled={busy || !fachName.trim()}>
-              Anlegen
-            </button>
-          </div>
-        </Modal>
-      )}
-
-      {typenDialog && jahr && (
+      {planOffen && jahr && (
         <Modal
-          title="Prüfungstypen"
-          subtitle={`${jahr.name} · Gewichtung gilt für alle Noten des Typs`}
-          onClose={() => setTypenDialog(false)}
+          title="Schuljahr bearbeiten"
+          subtitle={`${jahr.name} · Fächer, Lehrkräfte und Prüfungstypen`}
+          onClose={() => setPlanOffen(false)}
+          wide
         >
-          <div className="space-y-3">
-            {jahr.typen.length === 0 ? (
-              <p className="text-[11.5px] text-muted">
-                Noch keine Typen. Beispiele: Schulaufgabe mit 1, Ex mit 0,5, mündlich mit 1. Sobald ein Typ
-                angelegt ist, kommt die Gewichtung beim Eintragen automatisch mit.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {jahr.typen.map((t) => (
-                  <li key={t.id} className="flex items-center gap-2">
-                    <input
-                      className="input min-w-0 flex-1"
-                      aria-label={`Name von ${t.name}`}
-                      value={typEdit[t.id]?.name ?? t.name}
-                      onChange={(e) =>
-                        setTypEdit({ ...typEdit, [t.id]: { name: e.target.value, gewicht: typEdit[t.id]?.gewicht ?? gewichtAnzeigen(t.gewicht) } })
-                      }
-                      onBlur={() => void typSichern(t, 'name')}
-                    />
-                    <input
-                      className="input w-[5.5rem] shrink-0"
-                      aria-label={`Gewichtung von ${t.name}`}
-                      inputMode="decimal"
-                      value={typEdit[t.id]?.gewicht ?? gewichtAnzeigen(t.gewicht)}
-                      onChange={(e) =>
-                        setTypEdit({ ...typEdit, [t.id]: { name: typEdit[t.id]?.name ?? t.name, gewicht: e.target.value } })
-                      }
-                      onBlur={() => void typSichern(t, 'gewicht')}
-                    />
-                    <button className="iconbtn" onClick={() => void typLoeschen(t)} title="Typ löschen" aria-label={`${t.name} löschen`}>
-                      <Trash2 />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <div className="space-y-5">
+            <section>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="abschnitt-titel !mb-0">Prüfungstypen</p>
+                <button
+                  className="btn btn-soft"
+                  onClick={() =>
+                    setPlanTypen((alt) => [
+                      ...alt,
+                      { key: neuerPlanKey(), id: null, name: '', gewicht: '1' },
+                    ])
+                  }
+                >
+                  <Plus /> Typ
+                </button>
+              </div>
+              {planTypen.length === 0 ? (
+                <p className="text-[11.5px] text-muted">
+                  Noch keine Typen. Beispiele: Schulaufgabe mit 1, Ex mit 0,5, mündlich mit 1. Die Gewichtung
+                  gehört dem Typ und gilt damit für jede Note dieses Typs.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {planTypen.map((typ) => (
+                    <li key={typ.key} className="flex items-center gap-2">
+                      <input
+                        className="input min-w-0 flex-1"
+                        aria-label="Name des Prüfungstyps"
+                        placeholder="z. B. Schulaufgabe"
+                        value={typ.name}
+                        onChange={(e) => planTypAendern(typ.key, { name: e.target.value })}
+                      />
+                      <input
+                        className="input w-[5.5rem] shrink-0"
+                        aria-label="Gewichtung"
+                        inputMode="decimal"
+                        value={typ.gewicht}
+                        onChange={(e) => planTypAendern(typ.key, { gewicht: e.target.value })}
+                      />
+                      <button
+                        className="iconbtn"
+                        title="Typ entfernen"
+                        aria-label={`${typ.name || 'Typ'} entfernen`}
+                        onClick={() => setPlanTypen((alt) => alt.filter((t) => t.key !== typ.key))}
+                      >
+                        <Trash2 />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
-            <div className="flex items-center gap-2 border-t border-[var(--line)] pt-3">
-              <input
-                className="input min-w-0 flex-1"
-                placeholder="Neuer Typ, z. B. Schulaufgabe"
-                value={typForm.name}
-                onChange={(e) => setTypForm({ ...typForm, name: e.target.value })}
-                onKeyDown={(e) => e.key === 'Enter' && void typAnlegen()}
-              />
-              <input
-                className="input w-[5.5rem] shrink-0"
-                inputMode="decimal"
-                aria-label="Gewichtung"
-                value={typForm.gewicht}
-                onChange={(e) => setTypForm({ ...typForm, gewicht: e.target.value })}
-              />
-              <button className="iconbtn iconbtn--rand" onClick={() => void typAnlegen()} disabled={busy || !typForm.name.trim()} title="Typ hinzufügen" aria-label="Typ hinzufügen">
-                {busy ? <Loader2 className="animate-spin" /> : <Plus />}
+            <section>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="abschnitt-titel !mb-0">Fächer</p>
+                <button
+                  className="btn btn-soft"
+                  onClick={() =>
+                    setPlanFaecher((alt) => [
+                      ...alt,
+                      { key: neuerPlanKey(), id: null, name: '', lehrer: [], typen: [] },
+                    ])
+                  }
+                >
+                  <Plus /> Fach
+                </button>
+              </div>
+              {planFaecher.length === 0 ? (
+                <p className="text-[11.5px] text-muted">Noch keine Fächer — leg das erste an.</p>
+              ) : (
+                <div className="space-y-2">
+                  {planFaecher.map((fach) => (
+                    <div key={fach.key} className="card p-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          className="input min-w-0 flex-1"
+                          aria-label="Fachname"
+                          placeholder="z. B. Netzwerktechnik"
+                          value={fach.name}
+                          onChange={(e) => planFachAendern(fach.key, { name: e.target.value })}
+                        />
+                        <button
+                          className="iconbtn"
+                          title="Fach entfernen"
+                          aria-label={`${fach.name || 'Fach'} entfernen`}
+                          onClick={() => planFachWeg(fach)}
+                        >
+                          <Trash2 />
+                        </button>
+                      </div>
+
+                      <div className="mt-3">
+                        <label className="label">Lehrkräfte</label>
+                        {fach.lehrer.length > 0 && (
+                          <div className="mb-2 flex flex-wrap gap-1.5">
+                            {fach.lehrer.map((lehrer) => (
+                              <span key={lehrer} className="badge">
+                                {lehrer}
+                                <button
+                                  className="ml-1 text-muted"
+                                  title={`${lehrer} entfernen`}
+                                  aria-label={`${lehrer} entfernen`}
+                                  onClick={() => lehrerWeg(fach, lehrer)}
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <input
+                            className="input min-w-0 flex-1"
+                            placeholder="Name der Lehrkraft"
+                            aria-label="Name der Lehrkraft"
+                            value={lehrerEingabe[fach.key] ?? ''}
+                            onChange={(e) => setLehrerEingabe((alt) => ({ ...alt, [fach.key]: e.target.value }))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                lehrerHinzu(fach);
+                              }
+                            }}
+                          />
+                          <button
+                            className="iconbtn iconbtn--rand"
+                            title="Lehrkraft hinzufügen"
+                            aria-label="Lehrkraft hinzufügen"
+                            onClick={() => lehrerHinzu(fach)}
+                            disabled={!(lehrerEingabe[fach.key] ?? '').trim()}
+                          >
+                            <Plus />
+                          </button>
+                        </div>
+                      </div>
+
+                      {planTypen.some((t) => t.name.trim()) && (
+                        <div className="mt-3">
+                          <label className="label">Prüfungstypen in diesem Fach</label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {planTypen
+                              .filter((t) => t.name.trim())
+                              .map((t) => {
+                                const an = fach.typen.includes(t.name.trim());
+                                return (
+                                  <button
+                                    key={t.key}
+                                    type="button"
+                                    className={`badge ${an ? 'badge--accent' : ''}`}
+                                    aria-pressed={an}
+                                    onClick={() => fachTypUmschalten(fach, t.name.trim())}
+                                  >
+                                    {t.name.trim()}
+                                  </button>
+                                );
+                              })}
+                          </div>
+                          <p className="hilfe">Ohne Auswahl gelten alle Typen des Schuljahrs.</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {error && <p className="text-[11.5px] font-medium text-[var(--danger)]">{error}</p>}
+
+            <div className="flex justify-end gap-2">
+              <button className="btn btn-ghost" onClick={() => setPlanOffen(false)}>
+                <X /> Abbrechen
+              </button>
+              <button className="btn btn-primary" onClick={() => void planSpeichern()} disabled={busy}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Speichern
               </button>
             </div>
           </div>
@@ -553,14 +715,14 @@ export function NotenPage() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="label">{jahr.typen.length ? 'Prüfungstyp' : 'Art'}</label>
-                {jahr.typen.length ? (
+                <label className="label">{fachTypen.length ? 'Prüfungstyp' : 'Art'}</label>
+                {fachTypen.length ? (
                   <select
                     className="input"
                     value={noteForm.art}
                     onChange={(e) => setNoteForm({ ...noteForm, art: e.target.value })}
                   >
-                    {jahr.typen.map((t) => (
+                    {fachTypen.map((t) => (
                       <option key={t.id} value={t.name}>
                         {t.name} ({gewichtAnzeigen(t.gewicht)}×)
                       </option>

@@ -16,21 +16,23 @@ import {
   X,
 } from 'lucide-react';
 import { api, apiBlob } from '../lib/api';
-import { Seite, Shell } from '../components/Shell';
-import { Modal } from '../components/Modal';
-import { ContextMenu, type MenuEntry } from '../components/ContextMenu';
+import type { NasEintrag } from '../lib/nas';
+import { Modal } from './Modal';
+import { ContextMenu, type MenuEntry } from './ContextMenu';
 
 const CHUNK = 8 * 1024 * 1024;
 /** Ab dieser Größe keine Vorschau mehr laden — der Browser würde daran ersticken. */
 const VORSCHAU_GRENZE = 80 * 1024 * 1024;
 
-type Eintrag = {
+type Eintrag = NasEintrag;
+
+type Props = {
   pfad: string;
-  name: string;
-  typ: 'ordner' | 'datei';
-  groesse: number;
-  geaendert: string;
-  art: string;
+  onPfad: (pfad: string) => void;
+  /** Datei, die aus dem Dateibaum heraus sofort geöffnet werden soll. */
+  startDatei?: NasEintrag | null;
+  /** Eigene Pfadleiste über der Liste; im Dateibaum führt der Baum darüber. */
+  pfadleiste?: boolean;
 };
 
 function groesseText(bytes: number): string {
@@ -62,9 +64,10 @@ function Symbol({ art, ordner }: { art: string; ordner?: boolean }) {
  * Keine Kopie in der App-Ablage: die Dateien sind die Originale, die Syncthing
  * mit Laptop und Handy teilt. Was hier geändert wird, steht sofort überall —
  * und was auf einem Gerät passiert, ist hier zu sehen.
+ *
+ * Der Bereich hängt im Dateibaum der Dateien-Seite; den Pfad führt die Seite.
  */
-export function SyncPage() {
-  const [pfad, setPfad] = useState('');
+export function SyncBereich({ pfad, onPfad, startDatei = null, pfadleiste = true }: Props) {
   const [eintraege, setEintraege] = useState<Eintrag[]>([]);
   const [laden, setLaden] = useState(true);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -108,6 +111,11 @@ export function SyncPage() {
   useEffect(() => {
     void ladenListe(pfad);
   }, [pfad, ladenListe]);
+
+  // Datei, die im Baum angeklickt wurde, direkt zeigen.
+  useEffect(() => {
+    if (startDatei) setOffen(startDatei);
+  }, [startDatei]);
 
   // Vorschau laden, sobald eine Datei geöffnet wird.
   useEffect(() => {
@@ -186,7 +194,7 @@ export function SyncPage() {
 
   function oeffnen(eintrag: Eintrag): void {
     if (eintrag.typ === 'ordner') {
-      setPfad(eintrag.pfad);
+      onPfad(eintrag.pfad);
       setOffen(null);
       return;
     }
@@ -320,7 +328,7 @@ export function SyncPage() {
         label: 'Dateien hier ablegen',
         icon: <Upload />,
         onClick: () => {
-          setPfad(eintrag.pfad);
+          onPfad(eintrag.pfad);
           window.setTimeout(() => feldRef.current?.click(), 120);
         },
       });
@@ -356,36 +364,37 @@ export function SyncPage() {
   }
 
   return (
-    <Shell tab="sync">
-      <Seite
-        eyebrow="NAS"
-        titel="Sync-Ordner"
-        satz="Die Originale aus dem persönlichen Ordner des NAS-Administrators. Was hier gespeichert wird, liegt sofort auf NAS, Laptop und Handy."
-        aktion={
-          <>
-            <button className="btn btn-ghost" onClick={() => void ladenListe(pfad)} title="Neu laden">
-              <RefreshCw /> Laden
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => {
-                setDialog({ art: 'ordner' });
-                setDialogWert('');
-              }}
-            >
-              <FolderPlus /> Ordner
-            </button>
-            <button className="btn btn-primary" onClick={() => feldRef.current?.click()}>
-              <Upload /> Hochladen
-            </button>
-          </>
-        }
-      >
+    <>
+      {/* Aktionen über der Liste; im Dateibaum sitzt darüber die Pfadleiste der Seite. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <button className="btn btn-ghost" onClick={() => void ladenListe(pfad)} title="Neu laden">
+          <RefreshCw /> Laden
+        </button>
+        <button
+          className="btn btn-ghost"
+          onClick={() => {
+            setDialog({ art: 'ordner' });
+            setDialogWert('');
+          }}
+        >
+          <FolderPlus /> Ordner
+        </button>
+        <button className="btn btn-primary" onClick={() => feldRef.current?.click()}>
+          <Upload /> Hochladen
+        </button>
+        {teile.length > 0 && (
+          <button className="btn btn-ghost" onClick={() => onPfad(teile.slice(0, -1).join('/'))}>
+            <CornerLeftUp /> Eine Ebene hoch
+          </button>
+        )}
+      </div>
+
+      {pfadleiste && (
         <div className="pfad" aria-label="Pfad">
           <button
             type="button"
             className="pfad__teil"
-            onClick={() => setPfad('')}
+            onClick={() => onPfad('')}
             aria-current={teile.length === 0 ? 'page' : undefined}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -402,7 +411,7 @@ export function SyncPage() {
                   type="button"
                   className="pfad__teil"
                   aria-current={aktuell ? 'page' : undefined}
-                  onClick={() => setPfad(ziel)}
+                  onClick={() => onPfad(ziel)}
                 >
                   {teil}
                 </button>
@@ -410,14 +419,9 @@ export function SyncPage() {
             );
           })}
         </div>
+      )}
 
-        {teile.length > 0 && (
-          <button className="btn btn-ghost" onClick={() => setPfad(teile.slice(0, -1).join('/'))}>
-            <CornerLeftUp /> Eine Ebene hoch
-          </button>
-        )}
-
-        {fehler && <p className="meldung meldung--fehler">{fehler}</p>}
+      {fehler && <p className="meldung meldung--fehler">{fehler}</p>}
         {hinweis && <p className="meldung meldung--ok">{hinweis}</p>}
 
         {uploads.length > 0 && (
@@ -541,7 +545,6 @@ export function SyncPage() {
             ))}
           </div>
         )}
-      </Seite>
 
       <input
         ref={feldRef}
@@ -701,6 +704,6 @@ export function SyncPage() {
           </div>
         </Modal>
       )}
-    </Shell>
+    </>
   );
 }

@@ -6,6 +6,33 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.4.0] — 16.12.2026
+
+### Neu
+- **Der Sync-Ordner liegt im Dateibaum.** Statt der eigenen Seite `#/sync` hängt
+  `/home/nasadmin/Sync` als Zweig „Sync-Ordner" mit Festplatten-Symbol in der
+  Dateien-Seite: aufklappen, Ordner anklicken, Dateien anklicken — der Inhalt
+  erscheint rechts im gewohnten Bereich. Geladen wird beim Aufklappen, damit ein
+  großer Ordner den Baum nicht ausbremst. Umbenennen, Verschieben (auch per Ziehen),
+  Hochladen und Löschen in den NAS-Papierkorb gehen weiter über dieselben Endpunkte;
+  zwischen Ablage und Sync wird nicht verschoben, das sind zwei getrennte Orte.
+- **„Bearbeiten" im Schuljahr.** Neben „Schuljahr" öffnet ein Knopf den ganzen
+  Jahrgang in einem Dialog: Prüfungstypen mit Gewichtung anlegen, umbenennen,
+  gewichten und löschen; Fächer eintragen; je Fach **mehrere Lehrkräfte**; je Fach
+  ankreuzen, welche Prüfungstypen dort gelten. Gespeichert wird alles zusammen
+  (`PUT /api/noten/jahre/:id/plan`, eine Transaktion).
+- Fächer zeigen ihre Lehrkräfte unter dem Namen. Beim Eintragen einer Note stehen
+  nur die Typen zur Wahl, die im Fach gelten — ohne Auswahl alle des Schuljahrs.
+
+### Geändert
+- Die Notenseite hat keine eigenen Dialoge „Typen" und „Fach" mehr; beides steckt im
+  Bearbeiten-Dialog.
+- Navigationspunkt „Sync-Ordner" entfällt, `#/sync` landet in der Dateien-Seite.
+
+### Datenbank
+- `fach_lehrer` (Lehrkräfte je Fach, sortiert) und `fach_typen` (Typauswahl je Fach);
+  `initDb` legt beide idempotent an, `on delete cascade` räumt mit auf.
+
 ## [3.3.0] — 16.12.2026
 
 ### Neu

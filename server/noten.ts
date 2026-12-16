@@ -70,6 +70,21 @@ notenRouter.get('/', requireAuth, async (req: AuthRequest, res) => {
         [fachIds],
       )
     : { rows: [] as Array<Note & { fach_id: number }> };
+  /* Lehrkräfte und die im Fach geltenden Prüfungstypen (seit 3.4.0). */
+  const lehrer = fachIds.length
+    ? await pool.query<{ fach_id: number; name: string }>(
+        'SELECT fach_id, name FROM fach_lehrer WHERE fach_id = ANY($1::int[]) ORDER BY position, id',
+        [fachIds],
+      )
+    : { rows: [] as Array<{ fach_id: number; name: string }> };
+  const fachTypen = fachIds.length
+    ? await pool.query<{ fach_id: number; name: string }>(
+        `SELECT ft.fach_id, t.name
+           FROM fach_typen ft JOIN pruefungstypen t ON t.id = ft.typ_id
+          WHERE ft.fach_id = ANY($1::int[]) ORDER BY t.position, t.name`,
+        [fachIds],
+      )
+    : { rows: [] as Array<{ fach_id: number; name: string }> };
 
   res.json({
     jahre: jahre.rows.map((jahr) => {
@@ -88,6 +103,8 @@ notenRouter.get('/', requireAuth, async (req: AuthRequest, res) => {
             name: fach.name,
             position: fach.position,
             schnitt: schnitt(fachNoten, jahr.system),
+            lehrer: lehrer.rows.filter((l) => l.fach_id === fach.id).map((l) => l.name),
+            typen: fachTypen.rows.filter((t) => t.fach_id === fach.id).map((t) => t.name),
             noten: fachNoten.map((n) => ({
               id: n.id,
               titel: n.titel,
@@ -301,6 +318,158 @@ notenRouter.delete('/typen/:id', requireAuth, async (req: AuthRequest, res) => {
     [id, req.userId],
   );
   res.status(204).end();
+});
+
+const planSchema = z.object({
+  typen: z
+    .array(
+      z.object({
+        id: z.number().int().nullable().optional(),
+        name: z.string().min(1).max(40),
+        gewicht: z.number().positive().max(20),
+      }),
+    )
+    .max(30),
+  faecher: z
+    .array(
+      z.object({
+        id: z.number().int().nullable().optional(),
+        name: z.string().min(1).max(80),
+        lehrer: z.array(z.string().min(1).max(80)).max(12).default([]),
+        typen: z.array(z.string().min(1).max(40)).max(20).default([]),
+      }),
+    )
+    .max(80),
+});
+
+/**
+ * Das Schuljahr auf einmal: Prüfungstypen mit Gewichtung, Fächer mit Lehrkräften
+ * und der Auswahl, welche Typen im Fach gelten. Ein Aufruf, eine Transaktion —
+ * der Bearbeiten-Dialog schickt seinen ganzen Stand statt einzelner Felder.
+ *
+ * Was in der Liste fehlt, wird entfernt: ein Fach nimmt seine Noten mit (die
+ * Oberfläche fragt vorher nach), ein Typ lässt sie stehen. Typen werden über
+ * ihren Namen zugeordnet, damit ein neu angelegter Typ im selben Aufruf schon
+ * an einem Fach hängen kann.
+ */
+notenRouter.put('/jahre/:id/plan', requireAuth, async (req: AuthRequest, res) => {
+  const id = Number(req.params.id);
+  const parsed = planSchema.safeParse(req.body);
+  if (!parsed.success) {
+    fail(res, 400, 'invalid-input', parsed.error.issues[0].message);
+    return;
+  }
+  if (!(await eigenesJahr(req.userId!, id))) {
+    fail(res, 404, 'not-found', 'Schuljahr nicht gefunden.');
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const altTypen = await client.query<{ id: number; name: string }>(
+      'SELECT id, name FROM pruefungstypen WHERE schuljahr_id = $1',
+      [id],
+    );
+    const altFaecher = await client.query<{ id: number }>('SELECT id FROM faecher WHERE schuljahr_id = $1', [id]);
+    const typDa = new Set(altTypen.rows.map((t) => t.id));
+    const fachDa = new Set(altFaecher.rows.map((f) => f.id));
+
+    /* 1. Prüfungstypen. Der Name ist der Schlüssel der Noten, deshalb ziehen
+     *    Umbenennungen und neue Gewichte die bestehenden Noten mit. */
+    const typBleibt = new Set<number>();
+    for (const typ of parsed.data.typen) {
+      const name = typ.name.trim();
+      if (typ.id != null && typDa.has(typ.id)) {
+        const vorher = altTypen.rows.find((t) => t.id === typ.id);
+        await client.query('UPDATE pruefungstypen SET name = $2, gewicht = $3 WHERE id = $1', [
+          typ.id,
+          name,
+          typ.gewicht,
+        ]);
+        await client.query(
+          `UPDATE noten n SET art = $3, gewicht = $4
+             FROM faecher f
+            WHERE n.fach_id = f.id AND f.schuljahr_id = $1 AND lower(n.art) = lower($2)`,
+          [id, vorher?.name ?? name, name, typ.gewicht],
+        );
+        typBleibt.add(typ.id);
+      } else {
+        const neu = await client.query<{ id: number }>(
+          `INSERT INTO pruefungstypen (schuljahr_id, name, gewicht, position)
+           VALUES ($1,$2,$3, coalesce((select max(position)+1 from pruefungstypen where schuljahr_id = $1), 0))
+           RETURNING id`,
+          [id, name, typ.gewicht],
+        );
+        typBleibt.add(neu.rows[0].id);
+      }
+    }
+    for (const alt of altTypen.rows) {
+      if (!typBleibt.has(alt.id)) await client.query('DELETE FROM pruefungstypen WHERE id = $1', [alt.id]);
+    }
+    const jetzt = await client.query<{ id: number; name: string }>(
+      'SELECT id, name FROM pruefungstypen WHERE schuljahr_id = $1',
+      [id],
+    );
+    const typNachName = new Map(jetzt.rows.map((t) => [t.name.toLowerCase(), t.id]));
+
+    /* 2. Fächer mit Lehrkräften und Typauswahl. */
+    const fachBleibt = new Set<number>();
+    for (const fach of parsed.data.faecher) {
+      const name = fach.name.trim();
+      let fachId: number;
+      if (fach.id != null && fachDa.has(fach.id)) {
+        fachId = fach.id;
+        await client.query('UPDATE faecher SET name = $2 WHERE id = $1', [fachId, name]);
+      } else {
+        const neu = await client.query<{ id: number }>(
+          `INSERT INTO faecher (schuljahr_id, name, position)
+           VALUES ($1,$2, coalesce((select max(position)+1 from faecher where schuljahr_id = $1), 0))
+           RETURNING id`,
+          [id, name],
+        );
+        fachId = neu.rows[0].id;
+      }
+      fachBleibt.add(fachId);
+
+      await client.query('DELETE FROM fach_lehrer WHERE fach_id = $1', [fachId]);
+      let position = 0;
+      for (const lehrer of fach.lehrer) {
+        const wer = lehrer.trim();
+        if (!wer) continue;
+        await client.query('INSERT INTO fach_lehrer (fach_id, name, position) VALUES ($1,$2,$3)', [
+          fachId,
+          wer,
+          position++,
+        ]);
+      }
+
+      await client.query('DELETE FROM fach_typen WHERE fach_id = $1', [fachId]);
+      for (const typName of fach.typen) {
+        const typId = typNachName.get(typName.trim().toLowerCase());
+        if (!typId) continue;
+        await client.query('INSERT INTO fach_typen (fach_id, typ_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [
+          fachId,
+          typId,
+        ]);
+      }
+    }
+    for (const alt of altFaecher.rows) {
+      if (!fachBleibt.has(alt.id)) await client.query('DELETE FROM faecher WHERE id = $1', [alt.id]);
+    }
+
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    if (String(e).includes('duplicate key')) {
+      fail(res, 409, 'doppelt', 'Diesen Namen gibt es im Schuljahr schon.');
+      return;
+    }
+    throw e;
+  } finally {
+    client.release();
+  }
+  res.json({ ok: true });
 });
 
 const noteSchema = z.object({

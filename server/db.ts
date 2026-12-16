@@ -209,6 +209,22 @@ export async function initDb(): Promise<void> {
     );
     create index if not exists pruefungstypen_jahr_idx on pruefungstypen(schuljahr_id);
 
+    /* --- Ein Fach hat oft zwei Lehrkräfte, jede mit eigenen Prüfungen --- */
+    create table if not exists fach_lehrer (
+      id serial primary key,
+      fach_id integer not null references faecher(id) on delete cascade,
+      name text not null,
+      position integer not null default 0
+    );
+    create index if not exists fach_lehrer_fach_idx on fach_lehrer(fach_id);
+
+    /* --- Welche Prüfungstypen in einem Fach gelten (leer = alle des Schuljahrs) --- */
+    create table if not exists fach_typen (
+      fach_id integer not null references faecher(id) on delete cascade,
+      typ_id integer not null references pruefungstypen(id) on delete cascade,
+      primary key (fach_id, typ_id)
+    );
+
     /* --- PDF-Anmerkungen als eigene Ebene: bleiben bearbeitbar, PDF bleibt unberührt --- */
     create table if not exists pdf_anmerkungen (
       node_id uuid not null references nodes(id) on delete cascade,

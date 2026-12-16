@@ -27,7 +27,6 @@ type Tab =
   | 'berichtsheft'
   | 'chat'
   | 'ablage'
-  | 'sync'
   | 'search'
   | 'trash'
   | 'users'
@@ -53,7 +52,6 @@ const ZIELE: Ziel[] = [
   { id: 'berichtsheft', label: 'Berichtsheft', kurz: 'Bericht', icon: <BookOpen />, hash: '#/berichtsheft', gruppe: 'arbeit' },
   { id: 'chat', label: 'Chat', kurz: 'Chat', icon: <MessageCircle />, hash: '#/chat', gruppe: 'kommunikation' },
   { id: 'ablage', label: 'Sammelablage', kurz: 'Ablage', icon: <Inbox />, hash: '#/ablage', gruppe: 'ablage' },
-  { id: 'sync', label: 'Sync-Ordner', kurz: 'Sync', icon: <HardDrive />, hash: '#/sync', gruppe: 'ablage', nurNas: true },
   { id: 'search', label: 'Suche', kurz: 'Suche', icon: <Search />, hash: '#/search', gruppe: 'ablage' },
   { id: 'trash', label: 'Papierkorb', kurz: 'Papierkorb', icon: <Trash2 />, hash: '#/trash', gruppe: 'ablage' },
   { id: 'einstellungen', label: 'Einstellungen', kurz: 'Einstellungen', icon: <Settings />, hash: '#/einstellungen', gruppe: 'system' },

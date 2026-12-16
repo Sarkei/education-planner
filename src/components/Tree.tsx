@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, FileText, Folder, FolderOpen, Share2 } from 'lucide-react';
+import { ChevronRight, FileText, Folder, FolderOpen, HardDrive, Share2 } from 'lucide-react';
 import type { NodeItem } from '../lib/types';
 
 type Props = {
@@ -84,7 +84,13 @@ export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, on
               <span className="tree-klappe--leer" aria-hidden="true" />
             )}
             {node.kind === 'folder' ? (
-              isOpen ? <FolderOpen className="h-4 w-4 shrink-0 text-[var(--accent)]" /> : <Folder className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+              node.special === 'sync' ? (
+                <HardDrive className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+              ) : isOpen ? (
+                <FolderOpen className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+              ) : (
+                <Folder className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+              )
             ) : (
               <FileText className="h-4 w-4 shrink-0 text-muted" />
             )}

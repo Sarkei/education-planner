@@ -5,6 +5,7 @@ import {
   FolderOpen,
   FolderUp,
   FileText,
+  HardDrive,
   ClipboardPaste,
   Copy,
   CopyPlus,
@@ -35,6 +36,20 @@ import { EditorPane } from '../components/EditorPane';
 import { AssistentChat, AssistentKnopf } from '../components/AssistentChat';
 import { OrdnerUpload } from '../components/OrdnerUpload';
 import type { NodeItem } from '../lib/types';
+import { useAuth } from '../lib/auth';
+import { SyncBereich } from '../components/SyncBereich';
+import {
+  NAS_KNOTEN,
+  NAS_WURZEL,
+  istNas,
+  nasHerunterladen,
+  nasHochladen,
+  nasId,
+  nasInhalt,
+  nasPfad,
+  nasVerschieben,
+  type NasEintrag,
+} from '../lib/nas';
 
 const CHUNK = 8 * 1024 * 1024;
 
@@ -92,6 +107,12 @@ export function FilesPage() {
   const [clipboard, setClipboard] = useState<{ mode: 'copy' | 'cut'; node: NodeItem } | null>(null);
   const [fileDialog, setFileDialog] = useState<{ parentId: string | null; parentName: string } | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const { user } = useAuth();
+  /** Einträge des Sync-Ordners — sie liegen im selben Baum wie die eigenen Dateien. */
+  const [nasKnoten, setNasKnoten] = useState<NodeItem[]>([]);
+  const [nasGeladen, setNasGeladen] = useState<Set<string>>(new Set());
+  /** Aus dem Baum angeklickte Datei aus dem Sync; der Bereich öffnet sie. */
+  const [nasStart, setNasStart] = useState<NasEintrag | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -108,6 +129,25 @@ export function FilesPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /**
+   * Inhalt eines Sync-Ordners holen. Geladen wird erst beim Aufklappen: der
+   * Ordner kann groß sein und liegt auf einem anderen Dateisystem als die Ablage.
+   */
+  const ladeNas = useCallback(async (pfad: string) => {
+    try {
+      const kinder = await nasInhalt(pfad);
+      setNasKnoten((alt) => [...alt.filter((n) => n.parentId !== nasId(pfad)), ...kinder]);
+      setNasGeladen((alt) => new Set(alt).add(pfad));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Der Sync-Ordner ließ sich nicht lesen.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user?.nas) void ladeNas('');
+  }, [user?.nas, ladeNas]);
 
   // Hash-Route folgen (Zurück-Taste, Direktlink)
   useEffect(() => {
@@ -182,17 +222,23 @@ export function FilesPage() {
     });
   }, [openFile]);
 
+  /** Baumknoten inklusive Sync-Zweig — Pfadleiste und Auswahl brauchen beides. */
+  const alleKnoten = useMemo(
+    () => (user?.nas ? [...nodes, NAS_KNOTEN, ...nasKnoten] : nodes),
+    [nodes, nasKnoten, user?.nas],
+  );
+
   const breadcrumb = useMemo(() => {
-    const anchor = openFile ?? nodes.find((n) => n.id === selectedFolder) ?? null;
+    const anchor = openFile ?? alleKnoten.find((n) => n.id === selectedFolder) ?? null;
     const path: NodeItem[] = [];
     let current: NodeItem | null = anchor;
     let guard = 0;
     while (current && guard++ < 50) {
       path.unshift(current);
-      current = current.parentId ? nodes.find((n) => n.id === current?.parentId) ?? null : null;
+      current = current.parentId ? alleKnoten.find((n) => n.id === current?.parentId) ?? null : null;
     }
     return path;
-  }, [nodes, selectedFolder, openFile]);
+  }, [alleKnoten, selectedFolder, openFile]);
 
   const currentTitle = breadcrumb.length ? breadcrumb[breadcrumb.length - 1].name : 'Alle Dateien';
   /** Zielordner für neue Dateien: der Ordner der offenen Datei, sonst die Baumauswahl. */
@@ -216,22 +262,56 @@ export function FilesPage() {
   }, [nodes, selectedFolder]);
 
   function toggle(id: string) {
+    const aufklappen = !expanded.has(id);
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+    if (aufklappen && istNas(id) && !nasGeladen.has(nasPfad(id))) void ladeNas(nasPfad(id));
   }
 
   /** Ordner über den Pfad oben anspringen; im Baum klappt er mit auf. */
   function waehleOrdner(node: NodeItem) {
     setSelectedFolder(node.id);
     setExpanded((prev) => new Set(prev).add(node.id));
+    if (istNas(node.id) && !nasGeladen.has(nasPfad(node.id))) void ladeNas(nasPfad(node.id));
     setDrawerOpen(false);
   }
 
+  /** Im Sync-Ordner einen Pfad anspringen — aus Pfadleiste oder aus dem Bereich. */
+  function nasGehe(pfad: string) {
+    setSelectedFolder(nasId(pfad));
+    setExpanded((prev) => new Set(prev).add(nasId(pfad)));
+    if (!nasGeladen.has(pfad)) void ladeNas(pfad);
+  }
+
   function openNode(node: NodeItem) {
+    // Sync-Ordner: Ordner springen in den Zweig, Dateien öffnen im Sync-Bereich.
+    if (istNas(node.id)) {
+      const pfad = nasPfad(node.id);
+      if (node.kind === 'folder') {
+        setSelectedFolder(node.id);
+        setNasStart(null);
+        setExpanded((prev) => new Set(prev).add(node.id));
+        if (!nasGeladen.has(pfad)) void ladeNas(pfad);
+        setDrawerOpen(false);
+        return;
+      }
+      const eltern = pfad.includes('/') ? pfad.slice(0, pfad.lastIndexOf('/')) : '';
+      setSelectedFolder(nasId(eltern));
+      setNasStart({
+        pfad,
+        name: node.name,
+        typ: 'datei',
+        groesse: node.size,
+        geaendert: node.updatedAt,
+        art: node.special ?? 'sonstig',
+      });
+      setDrawerOpen(false);
+      return;
+    }
     if (node.kind === 'folder') {
       setSelectedFolder(node.id);
       setExpanded((prev) => new Set(prev).add(node.id));
@@ -291,6 +371,24 @@ export function FilesPage() {
   }
 
   async function moveNode(dragId: string, targetId: string | null) {
+    if (istNas(dragId) || istNas(targetId)) {
+      if (!istNas(dragId) || !istNas(targetId)) {
+        setError('Zwischen Ablage und Sync-Ordner wird nicht verschoben — das sind zwei getrennte Orte.');
+        return;
+      }
+      const von = nasPfad(dragId);
+      const name = von.split('/').pop() ?? '';
+      const ziel = nasPfad(targetId!);
+      if (von === (ziel ? `${ziel}/${name}` : name)) return;
+      try {
+        await nasVerschieben(von, ziel ? `${ziel}/${name}` : name);
+        await ladeNas(ziel);
+        await ladeNas(von.includes('/') ? von.slice(0, von.lastIndexOf('/')) : '');
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Verschieben fehlgeschlagen.');
+      }
+      return;
+    }
     try {
       await api(`/nodes/${dragId}`, { method: 'PATCH', body: { parentId: targetId } });
       await load();
@@ -302,6 +400,11 @@ export function FilesPage() {
   async function createFolder() {
     const name = folderName.trim();
     if (!name) return;
+    if (istNas(folderForNew)) {
+      setNewFolderOpen(false);
+      setError('Ordner im Sync-Ordner legst du über „Ordner" im Sync-Bereich an.');
+      return;
+    }
     try {
       await api('/nodes/folder', { body: { parentId: folderForNew, name } });
       setNewFolderOpen(false);
@@ -314,6 +417,23 @@ export function FilesPage() {
 
   async function rename() {
     if (!renaming) return;
+    if (istNas(renaming.id)) {
+      const von = nasPfad(renaming.id);
+      const eltern = von.includes('/') ? von.slice(0, von.lastIndexOf('/')) : '';
+      const neu = renameValue.trim();
+      if (!neu || neu === renaming.name) {
+        setRenaming(null);
+        return;
+      }
+      try {
+        await nasVerschieben(von, eltern ? `${eltern}/${neu}` : neu);
+        setRenaming(null);
+        await ladeNas(eltern);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Umbenennen fehlgeschlagen.');
+      }
+      return;
+    }
     try {
       await api(`/nodes/${renaming.id}`, { method: 'PATCH', body: { name: renameValue.trim() } });
       setRenaming(null);
@@ -344,6 +464,22 @@ export function FilesPage() {
      * der offenen Datei bzw. die Baumauswahl, sonst die oberste Ebene.
      */
     const parentId = zielId ?? folderForNew;
+    if (istNas(parentId)) {
+      const ziel = nasPfad(parentId);
+      for (const file of Array.from(files)) {
+        setUploads((prev) => [...prev, { name: file.name, percent: 0 }]);
+        try {
+          await nasHochladen(file, ziel, (percent) =>
+            setUploads((prev) => prev.map((u) => (u.name === file.name ? { ...u, percent } : u))),
+          );
+        } catch (e) {
+          setError(e instanceof Error ? `${file.name}: ${e.message}` : 'Upload fehlgeschlagen.');
+        }
+      }
+      window.setTimeout(() => setUploads([]), 1200);
+      await ladeNas(ziel);
+      return;
+    }
     for (const file of Array.from(files)) {
       setUploads((prev) => [...prev, { name: file.name, percent: 0 }]);
       try {
@@ -405,6 +541,53 @@ export function FilesPage() {
 
   /** Rechtsklick-Menü passend zum Ziel (Knoten oder leerer Bereich). */
   function menuEntries(node: NodeItem | null): MenuEntry[] {
+    if (node && istNas(node.id)) {
+      const eintrag: NasEintrag = {
+        pfad: nasPfad(node.id),
+        name: node.name,
+        typ: node.kind === 'folder' ? 'ordner' : 'datei',
+        groesse: node.size,
+        geaendert: node.updatedAt,
+        art: node.special ?? 'sonstig',
+      };
+      const liste: MenuEntry[] = [
+        {
+          kind: 'item',
+          label: node.kind === 'folder' ? 'Öffnen' : 'Ansehen',
+          icon: <ExternalLink className="h-3.5 w-3.5" />,
+          onClick: () => openNode(node),
+        },
+      ];
+      if (node.kind === 'file') {
+        liste.push({
+          kind: 'item',
+          label: 'Herunterladen',
+          icon: <Download className="h-3.5 w-3.5" />,
+          onClick: () => void nasHerunterladen(eintrag),
+        });
+      }
+      liste.push({ kind: 'separator' });
+      liste.push({
+        kind: 'item',
+        label: 'Umbenennen',
+        icon: <Pencil className="h-3.5 w-3.5" />,
+        onClick: () => {
+          setRenaming(node);
+          setRenameValue(node.name);
+        },
+      });
+      if (node.id !== NAS_WURZEL) {
+        liste.push({ kind: 'separator' });
+        liste.push({
+          kind: 'item',
+          label: 'In den NAS-Papierkorb',
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          danger: true,
+          onClick: () => void remove(node),
+        });
+      }
+      return liste;
+    }
     const entries: MenuEntry[] = [];
     entries.push({
       kind: 'item',
@@ -546,7 +729,7 @@ export function FilesPage() {
           <p className="px-2 py-4 text-xs text-muted">Lädt …</p>
         ) : (
           <Tree
-            nodes={ownNodes}
+            nodes={ownNodes.concat(NAS_KNOTEN, nasKnoten)}
             selectedId={openFileId ?? selectedFolder}
             onSelect={openNode}
             onDrop={(d, t) => void moveNode(d, t)}
@@ -659,7 +842,66 @@ export function FilesPage() {
 
           <div className="flex min-h-0 flex-1">
             <div className="min-h-0 min-w-0 flex-1">
-            {openFileId ? (
+            {selectedFolder && istNas(selectedFolder) ? (
+              <div className="flex h-full min-h-0 flex-col">
+                {/* Eigene Leiste für den Sync-Zweig: Pfadleiste wie in der Ablage,
+                    darunter der Bereich mit Liste, Vorschau und Editor. */}
+                <div className="dateikopf flex min-w-0 items-center gap-2 border-b border-[var(--line)] px-2 py-1.5">
+                  <button
+                    className="iconbtn md:hidden"
+                    onClick={() => setDrawerOpen(true)}
+                    title="Baum öffnen"
+                    aria-label="Baum öffnen"
+                  >
+                    <PanelLeftOpen />
+                  </button>
+                  <button
+                    className="iconbtn nur-desktop-inline"
+                    onClick={() => setSidebarOpen((v) => !v)}
+                    title={sidebarOpen ? 'Baum einklappen' : 'Baum ausklappen'}
+                    aria-label={sidebarOpen ? 'Baum einklappen' : 'Baum ausklappen'}
+                  >
+                    {sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+                  </button>
+                  <span className="datei-icon" aria-hidden="true">
+                    <HardDrive />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <nav className="pfad" aria-label="Pfad">
+                      <button type="button" className="pfad__teil" onClick={() => setSelectedFolder(null)}>
+                        Alle Dateien
+                      </button>
+                      {breadcrumb.map((teil, index) => (
+                        <Fragment key={teil.id}>
+                          <ChevronRight className="pfad__trenner" aria-hidden="true" />
+                          <button
+                            type="button"
+                            className="pfad__teil"
+                            aria-current={index === breadcrumb.length - 1 ? 'page' : undefined}
+                            onClick={() => waehleOrdner(teil)}
+                            title={teil.name}
+                          >
+                            {teil.name}
+                          </button>
+                        </Fragment>
+                      ))}
+                    </nav>
+                    <p className="truncate text-[11px] text-muted">
+                      Sync-Ordner — was hier gespeichert wird, liegt sofort auf NAS, Laptop und Handy.
+                    </p>
+                  </div>
+                  <AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />
+                </div>
+                <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
+                  <SyncBereich
+                    pfad={nasPfad(selectedFolder)}
+                    onPfad={nasGehe}
+                    startDatei={nasStart}
+                    pfadleiste={false}
+                  />
+                </div>
+              </div>
+            ) : openFileId ? (
               <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
                 {/* Reiter wie im Editor: Wechsel per Klick, Schließen per Kreuz, Split rechts daneben */}
                 <div className="flex items-center gap-1 border-b border-[var(--line)] px-1.5 py-1">

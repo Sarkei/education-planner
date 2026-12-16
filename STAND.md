@@ -1,11 +1,11 @@
-# Stand Education Planner — 16.12.2026 (3.3.0)
+# Stand Education Planner — 16.12.2026 (3.4.0)
 
 ## Läuft
 
 - Ordnerbaum mit Drag & Drop, Papierkorb, Upload in 8-MB-Teilen, Rechtsklick-Menü.
-- Sync-Ordner des NAS (`#/sync`, seit 3.3.0): Originale aus `/home/nasadmin/Sync`
-  ansehen, bearbeiten, hochladen, verschieben und löschen — nur für das Konto aus
-  `NAS_USER`.
+- Sync-Ordner des NAS (seit 3.4.0 ein Zweig im Dateibaum, vorher Seite `#/sync`):
+  Originale aus `/home/nasadmin/Sync` ansehen, bearbeiten, hochladen, verschieben und
+  löschen — nur für das Konto aus `NAS_USER`.
 - Datei-Reiter und Splitscreen (zwei Dokumente nebeneinander ab 768 px).
 - Office-Editor für docx/xlsx/pptx/odt/ods/odp über ONLYOFFICE, Co-Editing mehrerer Nutzer.
 - Automatisches Speichern mit Versionen (letzte 20 bleiben).
@@ -13,7 +13,8 @@
   „Mit mir geteilt".
 - Kalender: Termine, Prüfungen, Berichtshefte; WebUntis live (Stundenplan + Prüfungen).
 - iCal-Abo je Nutzer unter `/ical/<token>`, Token erneuerbar.
-- Noten: Schuljahre (Noten 1–6 oder Punkte 0–15), Fächer, gewichtete Einzelnoten, Schnitt.
+- Noten: Schuljahre (Noten 1–6 oder Punkte 0–15), Fächer mit mehreren Lehrkräften,
+  Prüfungstypen je Schuljahr und Auswahl je Fach, gewichtete Einzelnoten, Schnitt.
 - Sammelablage als fester Ordner je Nutzer (`nodes.special = 'inbox'`) mit eigener Ansicht.
 - Chat: direkt und Gruppe, Ungelesen-Zähler, Dateiversand mit automatischem Leserecht.
 - Volltextsuche über Word, Excel, PowerPoint, PDF und Text (`tsvector`, deutsche Wortstämme).
@@ -22,6 +23,8 @@
 
 ## Zuletzt geändert
 
+- 16.12.2026 — 3.4.0: Sync-Ordner im Dateibaum statt eigener Seite; Bearbeiten-Dialog
+  im Schuljahr (Fächer, mehrere Lehrkräfte je Fach, Prüfungstypen samt Auswahl je Fach).
 - 16.12.2026 — 3.3.0: Sync-Ordner des NAS im Planner, Schreiben in die Originale,
   Zugriff auf ein Konto begrenzt.
 - 13.12.2026 — 2.0.0: Kalender mit iCal und WebUntis, Noten, Sammelablage, Chat,
