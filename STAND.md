@@ -1,8 +1,11 @@
-# Stand Education Planner — 13.12.2026 (2.0.0)
+# Stand Education Planner — 16.12.2026 (3.3.0)
 
 ## Läuft
 
 - Ordnerbaum mit Drag & Drop, Papierkorb, Upload in 8-MB-Teilen, Rechtsklick-Menü.
+- Sync-Ordner des NAS (`#/sync`, seit 3.3.0): Originale aus `/home/nasadmin/Sync`
+  ansehen, bearbeiten, hochladen, verschieben und löschen — nur für das Konto aus
+  `NAS_USER`.
 - Datei-Reiter und Splitscreen (zwei Dokumente nebeneinander ab 768 px).
 - Office-Editor für docx/xlsx/pptx/odt/ods/odp über ONLYOFFICE, Co-Editing mehrerer Nutzer.
 - Automatisches Speichern mit Versionen (letzte 20 bleiben).
@@ -19,6 +22,8 @@
 
 ## Zuletzt geändert
 
+- 16.12.2026 — 3.3.0: Sync-Ordner des NAS im Planner, Schreiben in die Originale,
+  Zugriff auf ein Konto begrenzt.
 - 13.12.2026 — 2.0.0: Kalender mit iCal und WebUntis, Noten, Sammelablage, Chat,
   Reiter und Splitscreen, Lesemodus am Handy.
 

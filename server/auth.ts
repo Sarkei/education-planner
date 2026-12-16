@@ -5,8 +5,14 @@ import { z } from 'zod';
 import { pool } from './db';
 import { fail, requireAdmin, requireAuth, signToken, type AuthRequest } from './guards';
 import { sicher } from './async-router';
+import { nasBereit, nasErlaubt } from './nas';
 
 export const authRouter = sicher(Router());
+
+/** Im Nutzerobjekt steht, ob dieser eine Konto den Sync-Ordner sehen darf. */
+function mitNas<T extends { email: string }>(user: T): T & { nas: boolean } {
+  return { ...user, nas: nasBereit() && nasErlaubt(user.email) };
+}
 
 const credentials = z.object({
   email: z.string().email('Bitte eine gültige E-Mail angeben.'),
@@ -43,7 +49,7 @@ authRouter.post('/register', async (req, res) => {
   const user = created.rows[0];
   res.status(201).json({
     token: signToken(user),
-    user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    user: mitNas({ id: user.id, email: user.email, name: user.name, role: user.role }),
   });
 });
 
@@ -64,13 +70,13 @@ authRouter.post('/login', async (req, res) => {
   }
   res.json({
     token: signToken(user),
-    user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    user: mitNas({ id: user.id, email: user.email, name: user.name, role: user.role }),
   });
 });
 
 authRouter.get('/me', requireAuth, async (req: AuthRequest, res) => {
   const { rows } = await pool.query('SELECT id, email, name, role, created_at FROM users WHERE id = $1', [req.userId]);
-  res.json({ user: rows[0] });
+  res.json({ user: mitNas(rows[0]) });
 });
 
 /** Eigener Name ändern — steht im Kopf der App und im Berichtsheft-Export. */
@@ -85,7 +91,7 @@ authRouter.patch('/me', requireAuth, async (req: AuthRequest, res) => {
     'UPDATE users SET name = $2 WHERE id = $1 RETURNING id, email, name, role',
     [req.userId, parsed.data.name.trim()],
   );
-  res.json({ user: rows[0] });
+  res.json({ user: mitNas(rows[0]) });
 });
 
 authRouter.post('/password', requireAuth, async (req: AuthRequest, res) => {

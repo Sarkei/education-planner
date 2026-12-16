@@ -22,6 +22,7 @@ import { untisRouter } from './untis';
 import { notenRouter } from './noten';
 import { chatRouter } from './chat';
 import { diagrammRouter } from './diagramm';
+import { ensureNasDirs, nasRouter } from './nas';
 
 /** Versand an einen Nutzer in der Form, die `benachrichtige` erwartet. */
 const sendeAn =
@@ -85,6 +86,8 @@ app.use('/api/untis', untisRouter);
 app.use('/api/noten', notenRouter);
 app.use('/api/chat', chatRouter);
 app.use('/api/diagramm', diagrammRouter);
+/* Sync-Ordner des NAS-Administrators, nur für das eine Konto. */
+app.use('/api/nas', nasRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/assistent', assistentRouter);
 app.use('/api', officeRouter);
@@ -260,6 +263,7 @@ async function berichtsheftTick(jetzt: Jetzt): Promise<void> {
 
 async function start(): Promise<void> {
   ensureDirs();
+  ensureNasDirs();
   await initDb();
   startIndexer();
   app.listen(port, () => {

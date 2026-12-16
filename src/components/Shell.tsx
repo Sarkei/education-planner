@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Files,
   GraduationCap,
+  HardDrive,
   Inbox,
   LogOut,
   MessageCircle,
@@ -26,6 +27,7 @@ type Tab =
   | 'berichtsheft'
   | 'chat'
   | 'ablage'
+  | 'sync'
   | 'search'
   | 'trash'
   | 'users'
@@ -40,6 +42,8 @@ type Ziel = {
   hash: string;
   gruppe: 'arbeit' | 'kommunikation' | 'ablage' | 'system';
   adminOnly?: boolean;
+  /** Nur das eine Konto mit Zugriff auf den NAS-Sync-Ordner. */
+  nurNas?: boolean;
 };
 
 const ZIELE: Ziel[] = [
@@ -49,6 +53,7 @@ const ZIELE: Ziel[] = [
   { id: 'berichtsheft', label: 'Berichtsheft', kurz: 'Bericht', icon: <BookOpen />, hash: '#/berichtsheft', gruppe: 'arbeit' },
   { id: 'chat', label: 'Chat', kurz: 'Chat', icon: <MessageCircle />, hash: '#/chat', gruppe: 'kommunikation' },
   { id: 'ablage', label: 'Sammelablage', kurz: 'Ablage', icon: <Inbox />, hash: '#/ablage', gruppe: 'ablage' },
+  { id: 'sync', label: 'Sync-Ordner', kurz: 'Sync', icon: <HardDrive />, hash: '#/sync', gruppe: 'ablage', nurNas: true },
   { id: 'search', label: 'Suche', kurz: 'Suche', icon: <Search />, hash: '#/search', gruppe: 'ablage' },
   { id: 'trash', label: 'Papierkorb', kurz: 'Papierkorb', icon: <Trash2 />, hash: '#/trash', gruppe: 'ablage' },
   { id: 'einstellungen', label: 'Einstellungen', kurz: 'Einstellungen', icon: <Settings />, hash: '#/einstellungen', gruppe: 'system' },
@@ -110,7 +115,9 @@ export function Shell({ tab, children }: { tab: Tab; children: ReactNode }) {
     setTheme(next);
   }
 
-  const sichtbar = ZIELE.filter((z) => !z.adminOnly || user?.role === 'admin');
+  const sichtbar = ZIELE.filter(
+    (z) => (!z.adminOnly || user?.role === 'admin') && (!z.nurNas || Boolean(user?.nas)),
+  );
   const aktuell = sichtbar.find((z) => z.id === tab) ?? sichtbar[0];
   const unten = UNTEN.map((id) => sichtbar.find((z) => z.id === id)).filter(Boolean) as Ziel[];
   const weitere = sichtbar.filter((z) => !UNTEN.includes(z.id));

@@ -48,3 +48,20 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   }
   return data as T;
 }
+
+/** Datei als Blob holen (Vorschau, Download) — der Token muss im Kopf mitreisen. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const token = getToken();
+  const res = await fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    let message = 'Datei konnte nicht geladen werden.';
+    try {
+      const daten = (await res.json()) as { message?: string };
+      if (daten?.message) message = daten.message;
+    } catch {
+      /* Antwort war kein JSON */
+    }
+    throw new ApiError(res.status, 'error', message);
+  }
+  return res.blob();
+}

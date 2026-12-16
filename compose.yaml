@@ -39,6 +39,13 @@ services:
       INTERNAL_BASE_URL: http://education-planner:3000
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://education-planner.nas-timgreen.com}
       ALLOW_DEV_RESET_LINK: ${ALLOW_DEV_RESET_LINK:-0}
+      # Sync-Ordner des NAS-Administrators: Originale, die Syncthing mit Laptop
+      # und Handy teilt. Kein Kopieren in /data/files — die Dateien hier sind
+      # das Original, jede Aenderung geht sofort in den Abgleich.
+      NAS_ROOT: /data/sync
+      NAS_USER: ${NAS_USER:-}
+      NAS_UID: ${NAS_UID:-1000}
+      NAS_GID: ${NAS_GID:-10}
     ports:
       - "22238:3000"
     volumes:
@@ -46,6 +53,7 @@ services:
       - ${VERSIONS_DIR:-/volume3/education_planner/versions}:/data/versions
       - ${TRASH_DIR:-/volume3/education_planner/trash}:/data/trash
       - ${TMP_DIR:-/volume3/education_planner/tmp}:/data/tmp
+      - ${SYNC_DIR:-/home/nasadmin/Sync}:/data/sync
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 30s

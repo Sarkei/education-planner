@@ -12,6 +12,7 @@ import { ChatPage } from './pages/ChatPage';
 import { AblagePage } from './pages/AblagePage';
 import { EinstellungenPage } from './pages/EinstellungenPage';
 import { BerichtsheftPage } from './pages/BerichtsheftPage';
+import { SyncPage } from './pages/SyncPage';
 import { FehlerGrenze } from './components/FehlerGrenze';
 
 function useHashRoute(): string {
@@ -47,6 +48,7 @@ function Router() {
   if (route.startsWith('#/berichtsheft')) return umrahmt(<BerichtsheftPage />);
   if (route.startsWith('#/chat')) return umrahmt(<ChatPage />);
   if (route.startsWith('#/ablage')) return umrahmt(<AblagePage />);
+  if (route.startsWith('#/sync') && user.nas) return umrahmt(<SyncPage />);
   if (route.startsWith('#/einstellungen')) return umrahmt(<EinstellungenPage />);
   if (route.startsWith('#/search')) return umrahmt(<SearchPage />);
   if (route.startsWith('#/trash')) return umrahmt(<TrashPage />);

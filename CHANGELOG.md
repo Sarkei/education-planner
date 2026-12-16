@@ -6,6 +6,34 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.3.0] — 16.12.2026
+
+### Neu
+- **Sync-Ordner des NAS in der App.** Die Seite `#/sync` zeigt den Ordner
+  `/home/nasadmin/Sync` so, wie er auf dem NAS liegt — mit Pfadleiste, Ordnern und
+  Dateien. Angezeigt, geöffnet und geändert wird direkt am Original: es gibt keine
+  Kopie in der App-Ablage, jede Änderung schreibt in die Datei, die Syncthing mit
+  Laptop und Handy abgleicht.
+- Textdateien (txt, md, csv, json, Code …) öffnen im Editor und speichern von selbst,
+  kurz nach dem letzten Tastendruck. PDF, Bilder, Audio und Video erscheinen als
+  Vorschau; alles andere lässt sich herunterladen.
+- Upload vom Rechner oder Handy in 8-MB-Stücken, per Knopf oder per Ablegen im
+  Fenster. Ordner anlegen, umbenennen, per Ziehen verschieben und löschen; Löschen
+  legt das Objekt in den NAS-Papierkorb (`/volume3/education_planner/trash/nas/<datum>`),
+  statt es zu vernichten.
+- **Zugriff strikt auf ein Konto.** `NAS_USER` nennt die eine Adresse; nur sie sieht
+  den Punkt „Sync-Ordner" in der Navigation, alle anderen bekommen von der API 403 —
+  auch Administratoren. Keine Freigaben, keine Vererbung, keine zweite Datenhaltung.
+
+### Geändert
+- **Compose:** `/home/nasadmin/Sync` liegt als `/data/sync` im App-Container
+  (`SYNC_DIR`), dazu `NAS_ROOT`, `NAS_USER`, `NAS_UID`, `NAS_GID`. Neu geschriebene
+  Dateien gehören 1000:10 mit 0664/2775 — sonst schreibt der Abgleich gegen root an.
+- Upload und Papierkorb rechnen mit zwei Dateisystemen: `/data/tmp` und der
+  Sync-Ordner liegen auf verschiedenen Volumes, ein `rename` scheitert dort mit
+  EXDEV. Beides kopiert deshalb und räumt danach auf.
+
+
 ## [3.2.0] — 16.12.2026
 
 ### Geändert
