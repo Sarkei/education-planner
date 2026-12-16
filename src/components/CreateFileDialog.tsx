@@ -23,15 +23,22 @@ const KINDS: Kind[] = [
 export function CreateFileDialog({
   parentId,
   parentName,
+  nurText = false,
+  anlegen,
   onClose,
   onCreated,
 }: {
   parentId: string | null;
   parentName: string;
+  /** Im Sync-Ordner gibt es keine Office-Vorlagen — nur Dateien, die der Browser selbst schreibt. */
+  nurText?: boolean;
+  /** Legt die Datei anderswo an als in der Ablage (Sync-Ordner) und meldet Erfolg per Auflösung. */
+  anlegen?: (vollerName: string) => Promise<void>;
   onClose: () => void;
   onCreated: (node: NodeItem) => void;
 }) {
-  const [kind, setKind] = useState<Kind>(KINDS[0]);
+  const arten = nurText ? KINDS.filter((k) => ['md', 'txt', 'csv', 'html'].includes(k.ext)) : KINDS;
+  const [kind, setKind] = useState<Kind>(arten[0]);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +49,11 @@ export function CreateFileDialog({
     setBusy(true);
     setError(null);
     try {
+      if (anlegen) {
+        await anlegen(full);
+        onClose();
+        return;
+      }
       const data = await api<{ node: NodeItem }>('/nodes/file', { body: { parentId, name: full } });
       onCreated(data.node);
       onClose();
@@ -55,7 +67,7 @@ export function CreateFileDialog({
     <Modal title="Neue Datei" subtitle={parentName} onClose={onClose}>
       <div className="space-y-3">
         <div className="grid max-h-72 grid-cols-2 gap-2 overflow-auto">
-          {KINDS.map((k) => {
+          {arten.map((k) => {
             const Icon = k.icon;
             return (
               <button
@@ -73,6 +85,12 @@ export function CreateFileDialog({
             );
           })}
         </div>
+
+        {nurText && (
+          <p className="text-[11px] leading-snug text-muted">
+            Im Sync-Ordner entstehen Textdateien — Word, Excel und PowerPoint lädst du hoch.
+          </p>
+        )}
 
         <div>
           <label className="label">Name</label>

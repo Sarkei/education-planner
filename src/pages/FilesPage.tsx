@@ -39,7 +39,9 @@ import type { NodeItem } from '../lib/types';
 import { useAuth } from '../lib/auth';
 import { SyncBereich } from '../components/SyncBereich';
 import {
+  alsKnoten,
   istNas,
+  nasDateiAnlegen,
   nasHerunterladen,
   nasHochladen,
   nasId,
@@ -167,6 +169,14 @@ export function FilesPage() {
     if (selectedFolder) localStorage.setItem(LS_SELECTED, selectedFolder);
     else localStorage.removeItem(LS_SELECTED);
   }, [selectedFolder]);
+  /*
+   * Eine gemerkte Auswahl aus der Ablage zeigt auf einen Ordner, den diese
+   * Seite nicht mehr kennt: seit 3.4.2 steht hier nur der Sync-Ordner. Ohne
+   * das Zurücksetzen bliebe ein Altbestands-Ordner samt Inhalt stehen.
+   */
+  useEffect(() => {
+    if (user?.nas && selectedFolder && !istNas(selectedFolder)) setSelectedFolder(null);
+  }, [user?.nas, selectedFolder]);
   useEffect(() => {
     localStorage.setItem(LS_SIDEBAR, sidebarOpen ? 'open' : 'closed');
   }, [sidebarOpen]);
@@ -248,14 +258,21 @@ export function FilesPage() {
   const folderForNew = openFile?.parentId ?? selectedFolder;
 
   /**
+   * Landet „Neue Datei" im Sync? In einem Sync-Ordner ja — und in der Wurzel,
+   * sobald das NAS-Konto angemeldet ist, denn dort steht nur der Sync-Ordner.
+   */
+  const zielIstSync = (ziel: string | null): boolean =>
+    istNas(ziel) || (Boolean(user?.nas) && ziel === null);
+
+  /**
    * Was direkt im gewählten Ordner liegt. Ohne diese Liste zeigte die Ansicht
    * bei einem Ordner nur den Namen — der Eindruck „nur Ordner, keine Dateien"
    * entstand genau dadurch.
    */
   const inhalt = useMemo(() => {
-    // Oberste Ebene: die eigenen Dateien und der Inhalt des Sync-Ordners liegen
-    // nebeneinander. In einem Sync-Ordner führt der Sync-Bereich die Liste.
-    const quelle = !selectedFolder && user?.nas ? [...nodes, ...nasKnoten] : nodes;
+    // Die Seite zeigt den Sync-Ordner 1:1; die eigene Ablage steht nicht mehr
+    // im Baum. In einem Sync-Ordner führt der Sync-Bereich die Liste.
+    const quelle = user?.nas ? nasKnoten : nodes;
     const kinder = quelle.filter((n) => (n.parentId ?? null) === (selectedFolder ?? null));
     return {
       ordner: kinder
@@ -429,15 +446,29 @@ export function FilesPage() {
   }
 
   /**
-   * Neue Datei anlegen — nur in der Ablage. Der Sync-Ordner kennt die
-   * Office-Vorlagen nicht; dort wird hochgeladen oder ein Ordner angelegt.
+   * Neue Datei anlegen. In der Ablage mit Vorlage, im Sync nur als Textdatei —
+   * die Office-Vorlagen des Servers gibt es dort nicht.
    */
   function neueDatei(ziel: string | null = folderForNew, name: string = currentTitle) {
-    if (istNas(ziel)) {
-      setError('Neue Dokumente entstehen in der Ablage — im Sync-Ordner lädst du hoch oder legst einen Ordner an.');
-      return;
-    }
     setFileDialog({ parentId: ziel, parentName: name });
+  }
+
+  /** Leere Textdatei im Sync anlegen und gleich öffnen. */
+  async function dateiImSyncAnlegen(vollerName: string) {
+    const eltern = istNas(folderForNew) ? nasPfad(folderForNew) : '';
+    const ziel = eltern ? `${eltern}/${vollerName}` : vollerName;
+    await nasDateiAnlegen(ziel);
+    await ladeNas(eltern);
+    openNode(
+      alsKnoten({
+        pfad: ziel,
+        name: vollerName,
+        typ: 'datei',
+        groesse: 0,
+        geaendert: new Date().toISOString(),
+        art: 'text',
+      }),
+    );
   }
 
   async function rename() {
@@ -712,7 +743,6 @@ export function FilesPage() {
     return entries;
   }
 
-  const ownNodes = nodes.filter((n) => !n.shared);
   const sharedRoots = nodes.filter((n) => n.shared);
 
   const treeBlock = (
@@ -752,12 +782,12 @@ export function FilesPage() {
         </button>
       </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-auto">
-        <p className="label mt-2">Meine Dateien</p>
+        <p className="label mt-2">{user?.nas ? 'Sync-Ordner' : 'Meine Dateien'}</p>
         {loading ? (
           <p className="px-2 py-4 text-xs text-muted">Lädt …</p>
         ) : (
           <Tree
-            nodes={ownNodes.concat(user?.nas ? nasKnoten : [])}
+            nodes={user?.nas ? nasKnoten : nodes.filter((n) => !n.shared)}
             selectedId={openFileId ?? selectedFolder}
             onSelect={openNode}
             onDrop={(d, t) => void moveNode(d, t)}
@@ -1231,6 +1261,8 @@ export function FilesPage() {
         <CreateFileDialog
           parentId={fileDialog.parentId}
           parentName={fileDialog.parentName}
+          nurText={zielIstSync(fileDialog.parentId)}
+          anlegen={zielIstSync(fileDialog.parentId) ? dateiImSyncAnlegen : undefined}
           onClose={() => setFileDialog(null)}
           onCreated={(node) => {
             void load();

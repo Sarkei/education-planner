@@ -1,12 +1,13 @@
-# Stand Education Planner — 16.12.2026 (3.4.1)
+# Stand Education Planner — 16.12.2026 (3.4.2)
 
 ## Läuft
 
 - Ordnerbaum mit Drag & Drop, Papierkorb, Upload in 8-MB-Teilen, Rechtsklick-Menü.
-- Sync-Ordner des NAS (seit 3.4.1 ohne eigenen Knoten: der Inhalt steht in der
-  obersten Ebene von „Dateien" neben den eigenen Dateien, vorher Zweig bzw. Seite
-  `#/sync`): Originale aus `/home/nasadmin/Sync` ansehen, bearbeiten, hochladen,
-  verschieben und löschen — nur für das Konto aus `NAS_USER`.
+- Sync-Ordner des NAS (seit 3.4.2 bildet er „Dateien" allein ab: Baum und
+  Wurzelliste zeigen 1:1 den Inhalt von `/home/nasadmin/Sync`, die eigene Ablage
+  steht dort nicht mehr; vorher Zweig bzw. Seite `#/sync`): Originale ansehen,
+  bearbeiten, hochladen, verschieben, löschen und als Textdatei anlegen — nur für
+  das Konto aus `NAS_USER`.
 - Datei-Reiter und Splitscreen (zwei Dokumente nebeneinander ab 768 px).
 - Office-Editor für docx/xlsx/pptx/odt/ods/odp über ONLYOFFICE, Co-Editing mehrerer Nutzer.
 - Automatisches Speichern mit Versionen (letzte 20 bleiben).
@@ -24,6 +25,9 @@
 
 ## Zuletzt geändert
 
+- 16.12.2026 — 3.4.2: „Dateien" zeigt nur noch den Sync-Ordner (keine
+  Ablage-Altlasten im Baum), „Neue Datei" legt Textdateien im Sync an
+  (`POST /api/nas/datei`), alte Ordnerauswahl wird verworfen.
 - 16.12.2026 — 3.4.1: Sync-Inhalt direkt in der obersten Ebene von „Dateien"
   statt unter einem Knoten „Sync-Ordner"; Ordner anlegen und Löschen aus dem Baum
   im Sync, doppelte Einträge beim Nachladen behoben.

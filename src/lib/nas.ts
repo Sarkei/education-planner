@@ -9,8 +9,8 @@ import type { NodeItem } from './types';
  * die Syncthing mit Laptop und Handy teilt. Im Baum tragen sie deshalb eine
  * Kennung mit Vorsprung (`nas:`) statt einer UUID — daran erkennt der Rest der
  * Dateien-Seite, dass hier der Sync gemeint ist und nicht die App-Ablage.
- * Die oberste Sync-Ebene hat `parentId: null`, steht also neben den eigenen
- * Ordnern und Dateien.
+ * Die oberste Sync-Ebene hat `parentId: null`; sie bildet seit 3.4.2 die
+ * Wurzel der Dateien-Seite allein, die eigene Ablage steht dort nicht mehr.
  */
 
 export type NasEintrag = {
@@ -75,6 +75,11 @@ export async function nasInhalt(pfad: string): Promise<NodeItem[]> {
 /** Ordner im Sync anlegen — `ziel` ist der volle Pfad samt neuem Namen. */
 export async function nasOrdnerAnlegen(ziel: string): Promise<void> {
   await api('/nas/ordner', { body: { pfad: ziel } });
+}
+
+/** Leere Datei im Sync anlegen — vorhandene Namen lehnt der Server mit 409 ab. */
+export async function nasDateiAnlegen(ziel: string): Promise<void> {
+  await api('/nas/datei', { body: { pfad: ziel } });
 }
 
 /** Aus dem Sync nehmen; die Datei landet im Papierkorb des NAS. */

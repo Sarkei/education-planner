@@ -301,6 +301,21 @@ nasRouter.post('/ordner', mache(async (req, res) => {
   res.status(201).json({ pfad: rel });
 }));
 
+/**
+ * Leere Datei anlegen. Bewusst nicht über `PUT /text`: dort würde ein
+ * vorhandener Name überschrieben, hier antwortet der Server mit 409.
+ */
+nasRouter.post('/datei', mache(async (req, res) => {
+  const rel = sauber((req.body as { pfad?: string })?.pfad);
+  if (!rel) throw new NasFehler(400, 'Bitte einen Dateinamen angeben.');
+  const ziel = await aufloesen(rel);
+  if (fs.existsSync(ziel)) throw new NasFehler(409, 'Dort liegt schon etwas mit diesem Namen.');
+  await fsp.mkdir(path.dirname(ziel), { recursive: true });
+  await fsp.writeFile(ziel, '', { flag: 'wx' });
+  await besitzerSetzen(ziel);
+  res.status(201).json({ pfad: rel });
+}));
+
 /** Umbenennen und Verschieben sind derselbe Vorgang. */
 nasRouter.post('/verschieben', mache(async (req, res) => {
   const koerper = req.body as { von?: string; nach?: string };

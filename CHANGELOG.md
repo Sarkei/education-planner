@@ -6,6 +6,25 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.4.2] — 16.12.2026
+
+### Geändert
+- **„Dateien" zeigt nur noch den Sync-Ordner.** Eigene Ablage-Ordner (Altbestand wie
+  „bildung", „IT11b") stehen nicht mehr im Baum und nicht mehr in der Wurzelliste;
+  dort ist 1:1 der Inhalt von `/home/nasadmin/Sync` zu sehen. Der Sync-Bereich führt
+  weiterhin Ordner und Dateien, die Pfadleiste beginnt bei „Alle Dateien".
+- **„Neue Datei" legt im Sync Textdateien an** (`.md`, `.txt`, `.csv`, `.html`) statt
+  still in die Ablage zu schreiben; Word, Excel und PowerPoint bleiben der Ablage
+  vorbehalten und werden im Dialog nicht mehr angeboten. Neuer Endpunkt
+  `POST /api/nas/datei` (201, bei vorhandenem Namen 409).
+- Die eigenen Dateien bleiben unverändert in der Ablage (nichts gelöscht); sie
+  sind über Suche und Sammelablage erreichbar, aber nicht mehr im Dateibaum.
+
+### Behoben
+- **Alte Auswahl aus der Ablage** (`eduplanner.tree.selected`) zeigte nach dem Update
+  weiter einen Altbestands-Ordner samt Inhalt. Wird jetzt verworfen, sobald das
+  NAS-Konto angemeldet ist.
+
 ## [3.4.1] — 16.12.2026
 
 ### Geändert
