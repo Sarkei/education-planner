@@ -2,12 +2,15 @@ import { api, apiBlob } from './api';
 import type { NodeItem } from './types';
 
 /**
- * Der Sync-Ordner des NAS hängt als eigener Zweig im normalen Dateibaum.
+ * Der Sync-Ordner des NAS liegt als Inhalt in der obersten Ebene des Dateibaums
+ * — kein eigener Knoten „Sync-Ordner“ mehr davor.
  *
  * Die Einträge sind keine Zeilen der Datenbank, sondern Dateien auf dem NAS,
  * die Syncthing mit Laptop und Handy teilt. Im Baum tragen sie deshalb eine
  * Kennung mit Vorsprung (`nas:`) statt einer UUID — daran erkennt der Rest der
  * Dateien-Seite, dass hier der Sync gemeint ist und nicht die App-Ablage.
+ * Die oberste Sync-Ebene hat `parentId: null`, steht also neben den eigenen
+ * Ordnern und Dateien.
  */
 
 export type NasEintrag = {
@@ -23,23 +26,6 @@ export const NAS_WURZEL = 'nas:';
 
 const CHUNK = 8 * 1024 * 1024;
 
-/** Wurzelknoten „Sync-Ordner" im Dateibaum. */
-export const NAS_KNOTEN: NodeItem = {
-  id: NAS_WURZEL,
-  parentId: null,
-  name: 'Sync-Ordner',
-  kind: 'folder',
-  mime: null,
-  size: 0,
-  version: 0,
-  ownerId: 0,
-  shared: false,
-  permission: 'owner',
-  updatedAt: '',
-  position: 0,
-  special: 'sync',
-};
-
 export function istNas(id: string | null | undefined): id is string {
   return typeof id === 'string' && id.startsWith(NAS_WURZEL);
 }
@@ -53,13 +39,19 @@ export function nasId(pfad: string): string {
   return `${NAS_WURZEL}${pfad}`;
 }
 
+/**
+ * Elternschlüssel im Baum: bei `IT/Netz` der Ordner `IT`, in der obersten Ebene
+ * `null` — dort stehen die Einträge neben den eigenen Dateien.
+ */
+export function nasEltern(pfad: string): string | null {
+  return pfad.includes('/') ? nasId(pfad.slice(0, pfad.lastIndexOf('/'))) : null;
+}
+
 /** Eintrag aus dem Sync als Baumknoten; `special` trägt die Art für die Vorschau. */
 export function alsKnoten(eintrag: NasEintrag): NodeItem {
   return {
     id: nasId(eintrag.pfad),
-    parentId: eintrag.pfad.includes('/')
-      ? nasId(eintrag.pfad.slice(0, eintrag.pfad.lastIndexOf('/')))
-      : NAS_WURZEL,
+    parentId: nasEltern(eintrag.pfad),
     name: eintrag.name,
     kind: eintrag.typ === 'ordner' ? 'folder' : 'file',
     mime: null,
@@ -78,6 +70,16 @@ export function alsKnoten(eintrag: NasEintrag): NodeItem {
 export async function nasInhalt(pfad: string): Promise<NodeItem[]> {
   const daten = await api<{ eintraege: NasEintrag[] }>(`/nas/liste?pfad=${encodeURIComponent(pfad)}`);
   return daten.eintraege.map(alsKnoten);
+}
+
+/** Ordner im Sync anlegen — `ziel` ist der volle Pfad samt neuem Namen. */
+export async function nasOrdnerAnlegen(ziel: string): Promise<void> {
+  await api('/nas/ordner', { body: { pfad: ziel } });
+}
+
+/** Aus dem Sync nehmen; die Datei landet im Papierkorb des NAS. */
+export async function nasLoeschen(pfad: string): Promise<void> {
+  await api(`/nas/datei?pfad=${encodeURIComponent(pfad)}`, { method: 'DELETE' });
 }
 
 /** Datei in 8-MB-Stücken hochladen — Cloudflare bricht große Anfragen ab. */

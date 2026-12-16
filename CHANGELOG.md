@@ -6,6 +6,28 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.4.1] — 16.12.2026
+
+### Geändert
+- **Kein Knoten „Sync-Ordner" mehr.** Der Inhalt von `/home/nasadmin/Sync` steht
+  jetzt in der obersten Ebene von „Dateien", direkt neben den eigenen Ordnern und
+  Dateien — ein Baum, eine Liste, ein Zähler. Ordner aufklappen, Ordner anklicken,
+  Dateien anklicken wie gewohnt; die Pfadleiste zeigt „Alle Dateien › IT › Netz".
+- **Wurzelliste zählt den Sync mit.** Was im Sync auf der obersten Ebene liegt,
+  steht auch in der Dateiliste rechts, nicht nur im Baum.
+- **„Ordner erstellen" legt auch im Sync an** (über `/api/nas/ordner`). „Datei
+  erstellen" bleibt der Ablage vorbehalten — der Sync kennt keine Office-Vorlagen,
+  dort wird hochgeladen; der Hinweis sagt das jetzt statt zu schweigen.
+
+### Behoben
+- **Löschen aus dem Sync über den Baum** ging ins Leere: der Kontextmenü-Eintrag
+  „In den NAS-Papierkorb" rief den Ablage-Endpunkt mit einer `nas:`-Kennung auf.
+  Jetzt landet die Datei in `/volume3/education_planner/trash/nas/<Datum>`.
+- **Doppelte Einträge beim Neuladen.** Nach dem Nachladen der obersten Sync-Ebene
+  blieben die alten Zeilen stehen; der Filter griff nur auf den alten Elternknoten.
+  Dabei fiel auf, dass ein geladener Unterordner die oberste Ebene aus dem Baum
+  warf. Beides behoben (`nasEltern`, Filter je Ordner).
+
 ## [3.4.0] — 16.12.2026
 
 ### Neu

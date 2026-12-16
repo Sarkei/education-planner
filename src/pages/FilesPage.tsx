@@ -39,13 +39,13 @@ import type { NodeItem } from '../lib/types';
 import { useAuth } from '../lib/auth';
 import { SyncBereich } from '../components/SyncBereich';
 import {
-  NAS_KNOTEN,
-  NAS_WURZEL,
   istNas,
   nasHerunterladen,
   nasHochladen,
   nasId,
   nasInhalt,
+  nasLoeschen,
+  nasOrdnerAnlegen,
   nasPfad,
   nasVerschieben,
   type NasEintrag,
@@ -137,7 +137,10 @@ export function FilesPage() {
   const ladeNas = useCallback(async (pfad: string) => {
     try {
       const kinder = await nasInhalt(pfad);
-      setNasKnoten((alt) => [...alt.filter((n) => n.parentId !== nasId(pfad)), ...kinder]);
+      // Ersetzt wird der Zweig unter genau diesem Ordner; die oberste Ebene
+      // hängt an `null` und bleibt beim Laden eines Unterordners stehen.
+      const eltern = pfad ? nasId(pfad) : null;
+      setNasKnoten((alt) => [...alt.filter((n) => (n.parentId ?? null) !== eltern), ...kinder]);
       setNasGeladen((alt) => new Set(alt).add(pfad));
       setError(null);
     } catch (e) {
@@ -222,9 +225,9 @@ export function FilesPage() {
     });
   }, [openFile]);
 
-  /** Baumknoten inklusive Sync-Zweig — Pfadleiste und Auswahl brauchen beides. */
+  /** Baumknoten inklusive der Einträge aus dem Sync — Pfadleiste und Auswahl brauchen beides. */
   const alleKnoten = useMemo(
-    () => (user?.nas ? [...nodes, NAS_KNOTEN, ...nasKnoten] : nodes),
+    () => (user?.nas ? [...nodes, ...nasKnoten] : nodes),
     [nodes, nasKnoten, user?.nas],
   );
 
@@ -250,7 +253,10 @@ export function FilesPage() {
    * entstand genau dadurch.
    */
   const inhalt = useMemo(() => {
-    const kinder = nodes.filter((n) => (n.parentId ?? null) === (selectedFolder ?? null));
+    // Oberste Ebene: die eigenen Dateien und der Inhalt des Sync-Ordners liegen
+    // nebeneinander. In einem Sync-Ordner führt der Sync-Bereich die Liste.
+    const quelle = !selectedFolder && user?.nas ? [...nodes, ...nasKnoten] : nodes;
+    const kinder = quelle.filter((n) => (n.parentId ?? null) === (selectedFolder ?? null));
     return {
       ordner: kinder
         .filter((n) => n.kind === 'folder')
@@ -259,7 +265,7 @@ export function FilesPage() {
         .filter((n) => n.kind === 'file')
         .sort((a, b) => a.name.localeCompare(b.name, 'de')),
     };
-  }, [nodes, selectedFolder]);
+  }, [nodes, nasKnoten, selectedFolder, user?.nas]);
 
   function toggle(id: string) {
     const aufklappen = !expanded.has(id);
@@ -288,7 +294,7 @@ export function FilesPage() {
   }
 
   function openNode(node: NodeItem) {
-    // Sync-Ordner: Ordner springen in den Zweig, Dateien öffnen im Sync-Bereich.
+    // Aus dem Sync: Ordner öffnen den Bereich, Dateien darin den Betrachter.
     if (istNas(node.id)) {
       const pfad = nasPfad(node.id);
       if (node.kind === 'folder') {
@@ -401,8 +407,15 @@ export function FilesPage() {
     const name = folderName.trim();
     if (!name) return;
     if (istNas(folderForNew)) {
-      setNewFolderOpen(false);
-      setError('Ordner im Sync-Ordner legst du über „Ordner" im Sync-Bereich an.');
+      const eltern = nasPfad(folderForNew);
+      try {
+        await nasOrdnerAnlegen(eltern ? `${eltern}/${name}` : name);
+        setNewFolderOpen(false);
+        setFolderName('');
+        await ladeNas(eltern);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Ordner konnte nicht angelegt werden.');
+      }
       return;
     }
     try {
@@ -413,6 +426,18 @@ export function FilesPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ordner konnte nicht angelegt werden.');
     }
+  }
+
+  /**
+   * Neue Datei anlegen — nur in der Ablage. Der Sync-Ordner kennt die
+   * Office-Vorlagen nicht; dort wird hochgeladen oder ein Ordner angelegt.
+   */
+  function neueDatei(ziel: string | null = folderForNew, name: string = currentTitle) {
+    if (istNas(ziel)) {
+      setError('Neue Dokumente entstehen in der Ablage — im Sync-Ordner lädst du hoch oder legst einen Ordner an.');
+      return;
+    }
+    setFileDialog({ parentId: ziel, parentName: name });
   }
 
   async function rename() {
@@ -446,6 +471,15 @@ export function FilesPage() {
   async function remove(node: NodeItem) {
     if (!confirm(`„${node.name}“ in den Papierkorb legen?`)) return;
     try {
+      if (istNas(node.id)) {
+        const pfad = nasPfad(node.id);
+        const eltern = pfad.includes('/') ? pfad.slice(0, pfad.lastIndexOf('/')) : '';
+        await nasLoeschen(pfad);
+        setNasStart(null);
+        if (selectedFolder === node.id) setSelectedFolder(nasId(eltern));
+        await ladeNas(eltern);
+        return;
+      }
       await api(`/nodes/${node.id}`, { method: 'DELETE' });
       if (openFileId === node.id) {
         setOpenFileId(null);
@@ -576,16 +610,14 @@ export function FilesPage() {
           setRenameValue(node.name);
         },
       });
-      if (node.id !== NAS_WURZEL) {
-        liste.push({ kind: 'separator' });
-        liste.push({
-          kind: 'item',
-          label: 'In den NAS-Papierkorb',
-          icon: <Trash2 className="h-3.5 w-3.5" />,
-          danger: true,
-          onClick: () => void remove(node),
-        });
-      }
+      liste.push({ kind: 'separator' });
+      liste.push({
+        kind: 'item',
+        label: 'In den NAS-Papierkorb',
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        danger: true,
+        onClick: () => void remove(node),
+      });
       return liste;
     }
     const entries: MenuEntry[] = [];
@@ -599,11 +631,7 @@ export function FilesPage() {
       kind: 'item',
       label: 'Neue Datei',
       icon: <FilePlus className="h-3.5 w-3.5" />,
-      onClick: () =>
-        setFileDialog({
-          parentId: node && node.kind === 'folder' ? node.id : folderForNew,
-          parentName: node?.name ?? currentTitle,
-        }),
+      onClick: () => neueDatei(node && node.kind === 'folder' ? node.id : folderForNew, node?.name ?? currentTitle),
     });
     entries.push({ kind: 'separator' });
     entries.push({
@@ -704,7 +732,7 @@ export function FilesPage() {
       <div className="baum-aktionen">
         <button
           className="btn"
-          onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
+          onClick={() => neueDatei()}
           title="Neue Datei anlegen — Word, Excel, PowerPoint oder Text"
         >
           <FilePlus /> Datei erstellen
@@ -729,7 +757,7 @@ export function FilesPage() {
           <p className="px-2 py-4 text-xs text-muted">Lädt …</p>
         ) : (
           <Tree
-            nodes={ownNodes.concat(NAS_KNOTEN, nasKnoten)}
+            nodes={ownNodes.concat(user?.nas ? nasKnoten : [])}
             selectedId={openFileId ?? selectedFolder}
             onSelect={openNode}
             onDrop={(d, t) => void moveNode(d, t)}
@@ -844,8 +872,8 @@ export function FilesPage() {
             <div className="min-h-0 min-w-0 flex-1">
             {selectedFolder && istNas(selectedFolder) ? (
               <div className="flex h-full min-h-0 flex-col">
-                {/* Eigene Leiste für den Sync-Zweig: Pfadleiste wie in der Ablage,
-                    darunter der Bereich mit Liste, Vorschau und Editor. */}
+                {/* In einem Sync-Ordner: Pfadleiste wie in der Ablage, darunter der
+                    Bereich mit Liste, Vorschau und Editor. */}
                 <div className="dateikopf flex min-w-0 items-center gap-2 border-b border-[var(--line)] px-2 py-1.5">
                   <button
                     className="iconbtn md:hidden"
@@ -887,7 +915,7 @@ export function FilesPage() {
                       ))}
                     </nav>
                     <p className="truncate text-[11px] text-muted">
-                      Sync-Ordner — was hier gespeichert wird, liegt sofort auf NAS, Laptop und Handy.
+                      Über Syncthing geteilt — Änderungen liegen sofort auf NAS, Laptop und Handy.
                     </p>
                   </div>
                   <AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />
@@ -1082,7 +1110,7 @@ export function FilesPage() {
                           )}
                           <button
                             className="btn btn-primary"
-                            onClick={() => setFileDialog({ parentId: folderForNew, parentName: currentTitle })}
+                            onClick={() => neueDatei()}
                           >
                             <FilePlus /> Neue Datei
                           </button>
@@ -1228,7 +1256,7 @@ export function FilesPage() {
                 className="sheet__punkt"
                 onClick={() => {
                   setAktionenOffen(false);
-                  setFileDialog({ parentId: folderForNew, parentName: currentTitle });
+                  neueDatei();
                 }}
               >
                 <FilePlus />
