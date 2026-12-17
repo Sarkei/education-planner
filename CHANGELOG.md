@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.5.1] — 17.12.2026
+
+### Geändert
+- **PDFs öffnen im Hauptbereich, nicht mehr im schwebenden Fenster.** Jedes
+  Dokument belegt jetzt seinen Reiter in der Hauptspalte, genau wie in VS Code:
+  Öffnen aus Baum oder Liste, Wechsel per Reiterklick, Schließen per Kreuz.
+  Der Splitscreen nimmt jeden Dateityp, also auch ein PDF neben einem Word-Dokument.
+  `DokumentFenster.tsx` samt `.fenster`-Regeln ist entfernt; die Regel „PDF
+  umgeht Reiter und Splitscreen\" gibt es nicht mehr (`src/pages/FilesPage.tsx`).
+
 ## [3.4.4] — 17.12.2026
 
 ### Behoben

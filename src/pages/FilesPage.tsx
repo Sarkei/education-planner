@@ -32,7 +32,6 @@ import { ShareDialog } from '../components/ShareDialog';
 import { Shell } from '../components/Shell';
 import { ContextMenu, type MenuEntry } from '../components/ContextMenu';
 import { CreateFileDialog } from '../components/CreateFileDialog';
-import { DokumentFenster } from '../components/DokumentFenster';
 import { EditorPane } from '../components/EditorPane';
 import { AssistentChat, AssistentKnopf } from '../components/AssistentChat';
 import { OrdnerUpload } from '../components/OrdnerUpload';
@@ -76,15 +75,6 @@ function readExpanded(): Set<string> {
 function idFromHash(): string | null {
   const match = location.hash.match(/^#\/(?:edit|datei)\/([^/?#]+)/);
   return match ? match[1] : null;
-}
-
-/**
- * PDF erkennen — am Namen, weil `special` bei eigenen Dateien nur die
- * Sammelablage markiert; Einträge aus dem Sync tragen dort ihre Art.
- */
-function istPdfKnoten(node: NodeItem | null): boolean {
-  if (!node || node.kind !== 'file') return false;
-  return node.special === 'pdf' || /\.pdf$/i.test(node.name);
 }
 
 export function FilesPage() {
@@ -308,18 +298,11 @@ export function FilesPage() {
     });
   }, [openFile]);
 
-  /** PDF an der Kennung erkennen — für Reiter und Splitscreen. */
-  const istPdfId = useCallback(
-    (id: string | null) => istPdfKnoten(id ? nodes.find((n) => n.id === id) ?? null : null),
-    [nodes],
-  );
-
   /**
-   * Ein PDF belegt die Hauptansicht nicht mehr: es öffnet ein Fenster über der
-   * Ordnerliste. Alles andere (Word, Excel, Text, Diagramm) bleibt im Editor.
+   * Jede Datei belegt die Hauptansicht als Reiter — PDF genauso wie Word,
+   * Excel und Text. Der Splitscreen nimmt jeden Dateityp, wie in VS Code.
    */
-  const pdfAktiv = istPdfKnoten(openFile);
-  const editorOffen = Boolean(openFileId) && !pdfAktiv;
+  const editorOffen = Boolean(openFileId);
 
   /** Baumknoten inklusive der Einträge aus dem Sync — Pfadleiste und Auswahl brauchen beides. */
   const alleKnoten = useMemo(
@@ -433,14 +416,9 @@ export function FilesPage() {
       return;
     }
     setSelectedFolder(node.parentId ?? null);
-    if (split && fokus === 'rechts' && !istPdfKnoten(node)) {
+    if (split && fokus === 'rechts') {
       setZweite(node.id);
     } else {
-      // PDFs liegen im eigenen Fenster; ein Splitscreen daneben wäre doppelt.
-      if (istPdfKnoten(node)) {
-        setSplit(false);
-        setZweite(null);
-      }
       setOpenFileId(node.id);
       navigate(`#/datei/${node.id}`);
     }
@@ -466,14 +444,9 @@ export function FilesPage() {
   }
 
   function reiteWaehlen(id: string) {
-    // PDFs öffnen ein Fenster; an den Splitscreen kommen nur bearbeitbare Dokumente.
-    if (split && fokus === 'rechts' && !istPdfId(id)) {
+    if (split && fokus === 'rechts') {
       setZweite(id);
     } else {
-      if (istPdfId(id)) {
-        setSplit(false);
-        setZweite(null);
-      }
       setOpenFileId(id);
       navigate(`#/datei/${id}`);
     }
@@ -487,7 +460,7 @@ export function FilesPage() {
       setFokus('links');
       return;
     }
-    const anderes = tabs.find((t) => t.id !== openFileId && !istPdfId(t.id));
+    const anderes = tabs.find((t) => t.id !== openFileId);
     if (!anderes) return;
     setZweite(anderes.id);
     setFokus('rechts');
@@ -986,11 +959,9 @@ export function FilesPage() {
 
   /**
    * Reiterleiste über der Hauptspalte: offene Dokumente, Wechsel per Klick,
-   * Schließen per Kreuz. Sie steht jetzt über der Ordnerliste, nicht nur über
-   * dem Editor — PDFs öffnen ein Fenster darüber, ihre Reiter bleiben aber
-   * sichtbar und holen das Fenster zurück.
+   * Schließen per Kreuz. Sie steht über der Ordnerliste; ein Ordnerklick holt
+   * die Liste zurück, die Reiter bleiben und holen das Dokument wieder.
    */
-  const offeneNichtPdf = tabs.filter((t) => !istPdfId(t.id));
   const reiterLeiste =
     tabs.length > 0 ? (
       <div className="flex shrink-0 items-center gap-1 border-b border-[var(--line)] px-1.5 py-1">
@@ -1035,7 +1006,7 @@ export function FilesPage() {
             );
           })}
         </div>
-        {offeneNichtPdf.length > 1 && (
+        {tabs.length > 1 && (
           <button
             className={`btn btn-ghost nur-desktop-flex !px-1.5 !py-1 ${split ? 'text-[var(--accent)]' : ''}`}
             onClick={splitUmschalten}
@@ -1396,18 +1367,6 @@ export function FilesPage() {
             />
           </div>
 
-          {/*
-           * PDF im eigenen Fenster: Die Hauptansicht bleibt bei der Ordnerliste,
-           * das Dokument schwebt darüber. Die Hülle lässt Klicks durch, damit
-           * Baum und Liste bedienbar bleiben (Ordnerwechsel schließt das
-           * Fenster). Auf dem Handy füllt es den Bereich, damit Textfelder und
-           * Stifte Platz haben.
-           */}
-          {pdfAktiv && openFileId && (
-            <DokumentFenster titel={openFile?.name ?? 'PDF'} onSchliessen={() => tabSchliessen(openFileId)}>
-              <EditorPane nodeId={openFileId} stand={stand} onClose={() => tabSchliessen(openFileId)} />
-            </DokumentFenster>
-          )}
         </main>
       </div>
 
