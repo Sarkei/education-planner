@@ -21,16 +21,18 @@ import { Modal } from './Modal';
 import { ContextMenu, type MenuEntry } from './ContextMenu';
 
 const CHUNK = 8 * 1024 * 1024;
-/** Ab dieser Größe keine Vorschau mehr laden — der Browser würde daran ersticken. */
-const VORSCHAU_GRENZE = 80 * 1024 * 1024;
 
 type Eintrag = NasEintrag;
 
 type Props = {
   pfad: string;
   onPfad: (pfad: string) => void;
-  /** Datei, die aus dem Dateibaum heraus sofort geöffnet werden soll. */
-  startDatei?: NasEintrag | null;
+  /**
+   * Datei angeklickt: die Seite öffnet sie als Reiter im Hauptbereich. Hier
+   * gibt es keinen eigenen Betrachter mehr — vorher lag das Dokument in einem
+   * Fenster über der Liste.
+   */
+  onDatei?: (eintrag: NasEintrag) => void;
   /** Eigene Pfadleiste über der Liste; im Dateibaum führt der Baum darüber. */
   pfadleiste?: boolean;
 };
@@ -45,10 +47,6 @@ function groesseText(bytes: number): string {
 
 function datumText(iso: string): string {
   return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-function uhrText(iso: string): string {
-  return new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 }
 
 function Symbol({ art, ordner }: { art: string; ordner?: boolean }) {
@@ -67,19 +65,11 @@ function Symbol({ art, ordner }: { art: string; ordner?: boolean }) {
  *
  * Der Bereich hängt im Dateibaum der Dateien-Seite; den Pfad führt die Seite.
  */
-export function SyncBereich({ pfad, onPfad, startDatei = null, pfadleiste = true }: Props) {
+export function SyncBereich({ pfad, onPfad, onDatei, pfadleiste = true }: Props) {
   const [eintraege, setEintraege] = useState<Eintrag[]>([]);
   const [laden, setLaden] = useState(true);
   const [fehler, setFehler] = useState<string | null>(null);
   const [hinweis, setHinweis] = useState<string | null>(null);
-
-  const [offen, setOffen] = useState<Eintrag | null>(null);
-  const [text, setText] = useState('');
-  const [schmutzig, setSchmutzig] = useState(false);
-  const [speichert, setSpeichert] = useState(false);
-  const [gespeichert, setGespeichert] = useState<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const [vorschau, setVorschau] = useState<'laedt' | 'bereit' | 'keine' | 'fehler'>('laedt');
 
   const [uploads, setUploads] = useState<Array<{ name: string; prozent: number }>>([]);
   const [ziehen, setZiehen] = useState<Eintrag | null>(null);
@@ -112,78 +102,6 @@ export function SyncBereich({ pfad, onPfad, startDatei = null, pfadleiste = true
     void ladenListe(pfad);
   }, [pfad, ladenListe]);
 
-  // Datei, die im Baum angeklickt wurde, direkt zeigen.
-  useEffect(() => {
-    if (startDatei) setOffen(startDatei);
-  }, [startDatei]);
-
-  // Vorschau laden, sobald eine Datei geöffnet wird.
-  useEffect(() => {
-    if (!offen || offen.typ !== 'datei') return;
-    let abgebrochen = false;
-    let objektUrl: string | null = null;
-    setVorschau('laedt');
-    setText('');
-    setUrl(null);
-    setGespeichert(null);
-    setSchmutzig(false);
-
-    const datei = offen;
-    (async () => {
-      try {
-        if (datei.art === 'text' && datei.groesse <= 10 * 1024 * 1024) {
-          const daten = await api<{ text: string }>(`/nas/text?pfad=${encodeURIComponent(datei.pfad)}`);
-          if (abgebrochen) return;
-          setText(daten.text);
-          setVorschau('bereit');
-          return;
-        }
-        if (['pdf', 'bild', 'audio', 'video'].includes(datei.art) && datei.groesse <= VORSCHAU_GRENZE) {
-          const blob = await apiBlob(`/nas/roh?pfad=${encodeURIComponent(datei.pfad)}`);
-          if (abgebrochen) return;
-          objektUrl = URL.createObjectURL(blob);
-          setUrl(objektUrl);
-          setVorschau('bereit');
-          return;
-        }
-        setVorschau('keine');
-      } catch (e) {
-        if (abgebrochen) return;
-        setVorschau('fehler');
-        setFehler(e instanceof Error ? e.message : 'Vorschau nicht möglich.');
-      }
-    })();
-
-    return () => {
-      abgebrochen = true;
-      if (objektUrl) URL.revokeObjectURL(objektUrl);
-    };
-  }, [offen]);
-
-  // Automatisch speichern — wie im übrigen Planner, kein Speichern-Knopf.
-  useEffect(() => {
-    if (!schmutzig || !offen || offen.art !== 'text') return;
-    const datei = offen;
-    const lauf = window.setTimeout(async () => {
-      setSpeichert(true);
-      try {
-        await api(`/nas/text?pfad=${encodeURIComponent(datei.pfad)}`, {
-          method: 'PUT',
-          raw: new Blob([text], { type: 'text/plain' }),
-          contentType: 'text/plain; charset=utf-8',
-        });
-        setGespeichert(new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }));
-        setFehler(null);
-      } catch (e) {
-        setFehler(e instanceof Error ? e.message : 'Speichern fehlgeschlagen.');
-      } finally {
-        setSpeichert(false);
-        setSchmutzig(false);
-      }
-    }, 900);
-    return () => window.clearTimeout(lauf);
-  }, [text, schmutzig, offen]);
-
   useEffect(() => {
     if (!hinweis) return;
     const lauf = window.setTimeout(() => setHinweis(null), 3200);
@@ -195,10 +113,9 @@ export function SyncBereich({ pfad, onPfad, startDatei = null, pfadleiste = true
   function oeffnen(eintrag: Eintrag): void {
     if (eintrag.typ === 'ordner') {
       onPfad(eintrag.pfad);
-      setOffen(null);
       return;
     }
-    setOffen(eintrag);
+    onDatei?.(eintrag);
   }
 
   async function hochladen(dateien: File[], zielOrdner: string): Promise<void> {
@@ -303,7 +220,6 @@ export function SyncBereich({ pfad, onPfad, startDatei = null, pfadleiste = true
     try {
       await api(`/nas/datei?pfad=${encodeURIComponent(eintrag.pfad)}`, { method: 'DELETE' });
       setDialog(null);
-      if (offen?.pfad === eintrag.pfad) setOffen(null);
       setHinweis(`${eintrag.name} liegt im NAS-Papierkorb.`);
       await ladenListe(pfad);
     } catch (e) {
@@ -564,70 +480,6 @@ export function SyncBereich({ pfad, onPfad, startDatei = null, pfadleiste = true
           entries={menu.eintrag ? menuEintraege(menu.eintrag) : []}
           onClose={() => setMenu(null)}
         />
-      )}
-
-      {offen && (
-        <Modal
-          title={offen.name}
-          subtitle={`${groesseText(offen.groesse)} · geändert ${datumText(offen.geaendert)} ${uhrText(offen.geaendert)}`}
-          onClose={() => {
-            setOffen(null);
-            setSchmutzig(false);
-          }}
-          wide
-        >
-          {offen.art === 'text' ? (
-            <>
-              <textarea
-                className="input"
-                style={{
-                  width: '100%',
-                  minHeight: '55vh',
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                  fontSize: 13,
-                  lineHeight: 1.5,
-                  resize: 'vertical',
-                }}
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  setSchmutzig(true);
-                }}
-                spellCheck={false}
-              />
-              <p className="hilfe">
-                {speichert
-                  ? 'Speichert …'
-                  : gespeichert
-                    ? `Gespeichert um ${gespeichert}`
-                    : 'Änderungen werden automatisch gespeichert.'}
-              </p>
-            </>
-          ) : vorschau === 'laedt' ? (
-            <p className="hilfe">Vorschau lädt …</p>
-          ) : vorschau === 'bereit' && url ? (
-            offen.art === 'pdf' ? (
-              <iframe src={url} title={offen.name} style={{ width: '100%', height: '72vh', border: 0 }} />
-            ) : offen.art === 'bild' ? (
-              <img src={url} alt={offen.name} style={{ maxWidth: '100%', maxHeight: '72vh', display: 'block', margin: '0 auto' }} />
-            ) : offen.art === 'audio' ? (
-              <audio src={url} controls style={{ width: '100%' }} />
-            ) : (
-              <video src={url} controls style={{ width: '100%', maxHeight: '72vh' }} />
-            )
-          ) : (
-            <div className="leer">
-              <div className="leer__icon" aria-hidden="true">
-                <File />
-              </div>
-              <div className="leer__titel">Keine Vorschau für diesen Dateityp</div>
-              <p className="leer__satz">Herunterladen und im passenden Programm öffnen.</p>
-              <button className="btn btn-primary" onClick={() => void herunterladen(offen)}>
-                <ArrowDownToLine /> Herunterladen
-              </button>
-            </div>
-          )}
-        </Modal>
       )}
 
       {dialog?.art === 'ordner' && (

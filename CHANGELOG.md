@@ -6,6 +6,22 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.5.2] — 17.12.2026
+
+### Behoben
+- **Dateien aus dem Sync-Ordner öffneten weiter in einem Fenster.** Der Betrachter
+  in `SyncBereich` war ein `Modal` mit `<iframe>` für PDFs — deshalb kam jedes
+  Dokument dort als Popup. Jetzt öffnet jede Sync-Datei einen Reiter im
+  Hauptbereich wie eine Datei der Ablage: PDF auf Leinwand (pdf.js), Bild, Ton
+  und Video als Vorschau, Text im Editor mit automatischem Sichern, alles andere
+  mit Herunterladen-Hinweis. Neu: `src/components/SyncDatei.tsx`; der Dialog in
+  `SyncBereich` ist entfernt.
+- Sync-Dateien bleiben aus dem Hash (`#/datei/...`) heraus: ihre Kennung trägt
+  den Pfad mit Schrägstrichen, den die Route abgeschnitten hätte.
+- Der Blob-Link einer Vorschau wird erst freigegeben, wenn er ersetzt wird oder
+  die Ansicht verschwindet — vorher riss der Abruf von pdf.js mitten im Laden ab
+  (`net::ERR_FILE_NOT_FOUND`).
+
 ## [3.5.1] — 17.12.2026
 
 ### Geändert

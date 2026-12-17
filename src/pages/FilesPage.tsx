@@ -39,6 +39,7 @@ import type { NodeItem } from '../lib/types';
 import { useAuth } from '../lib/auth';
 import { ladeAnsicht, merkeAnsicht } from '../lib/zustand';
 import { SyncBereich } from '../components/SyncBereich';
+import { SyncDatei, type SyncDateiAngabe } from '../components/SyncDatei';
 import {
   alsKnoten,
   istNas,
@@ -114,8 +115,6 @@ export function FilesPage() {
   /** Einträge des Sync-Ordners — sie liegen im selben Baum wie die eigenen Dateien. */
   const [nasKnoten, setNasKnoten] = useState<NodeItem[]>([]);
   const [nasGeladen, setNasGeladen] = useState<Set<string>>(new Set());
-  /** Aus dem Baum angeklickte Datei aus dem Sync; der Bereich öffnet sie. */
-  const [nasStart, setNasStart] = useState<NasEintrag | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -310,6 +309,26 @@ export function FilesPage() {
     [nodes, nasKnoten, user?.nas],
   );
 
+  /**
+   * Angaben zur offenen Sync-Datei aus dem Baum: Größe, Datum und Art stehen
+   * dort schon. Fehlt der Eintrag (etwa nach dem Wiederherstellen einer alten
+   * Ansicht), bleibt der Name aus dem Reiter — die Art leitet die Ansicht dann
+   * aus der Endung ab.
+   */
+  function syncAngabe(id: string): SyncDateiAngabe | null {
+    const knoten = nasKnoten.find((n) => n.id === id);
+    if (knoten) {
+      return {
+        name: knoten.name,
+        groesse: knoten.size,
+        geaendert: knoten.updatedAt,
+        art: knoten.special ?? 'datei',
+      };
+    }
+    const reiter = tabs.find((t) => t.id === id);
+    return reiter ? { name: reiter.name, groesse: 0, geaendert: '', art: 'datei' } : null;
+  }
+
   const breadcrumb = useMemo(() => {
     const anchor = openFile ?? alleKnoten.find((n) => n.id === selectedFolder) ?? null;
     const path: NodeItem[] = [];
@@ -377,28 +396,36 @@ export function FilesPage() {
     setExpanded((prev) => new Set(prev).add(nasId(pfad)));
   }
 
+  /**
+   * Dokument im Hauptbereich zeigen. Sync-Dateien bleiben aus dem Hash heraus:
+   * ihre Kennung enthält den Pfad mit Schrägstrichen, den die Route
+   * `#/datei/<id>` abschneiden würde.
+   */
+  function zeigeDatei(id: string) {
+    setOpenFileId(id);
+    if (!istNas(id)) navigate(`#/datei/${id}`);
+  }
+
   function openNode(node: NodeItem) {
-    // Aus dem Sync: Ordner öffnen den Bereich, Dateien darin den Betrachter.
+    // Aus dem Sync: Ordner öffnen ihre Liste, Dateien werden wie jede andere
+    // Datei ein Reiter im Hauptbereich — kein Fenster über der Liste.
     if (istNas(node.id)) {
-      const pfad = nasPfad(node.id);
-      setOpenFileId(null);
       if (node.kind === 'folder') {
         setSelectedFolder(node.id);
-        setNasStart(null);
+        setOpenFileId(null);
         setExpanded((prev) => new Set(prev).add(node.id));
         setDrawerOpen(false);
         return;
       }
+      const pfad = nasPfad(node.id);
       const eltern = pfad.includes('/') ? pfad.slice(0, pfad.lastIndexOf('/')) : '';
       setSelectedFolder(nasId(eltern));
-      setNasStart({
-        pfad,
-        name: node.name,
-        typ: 'datei',
-        groesse: node.size,
-        geaendert: node.updatedAt,
-        art: node.special ?? 'sonstig',
-      });
+      setTabs((alt) => (alt.some((t) => t.id === node.id) ? alt : [...alt, { id: node.id, name: node.name }]));
+      if (split && fokus === 'rechts') {
+        setZweite(node.id);
+      } else {
+        setOpenFileId(node.id);
+      }
       setDrawerOpen(false);
       return;
     }
@@ -419,8 +446,7 @@ export function FilesPage() {
     if (split && fokus === 'rechts') {
       setZweite(node.id);
     } else {
-      setOpenFileId(node.id);
-      navigate(`#/datei/${node.id}`);
+      zeigeDatei(node.id);
     }
     setTabs((alt) => (alt.some((t) => t.id === node.id) ? alt : [...alt, { id: node.id, name: node.name }]));
     setDrawerOpen(false);
@@ -433,12 +459,12 @@ export function FilesPage() {
     if (zweite === id) setZweite(null);
     if (openFileId === id) {
       const naechste = rest.length ? rest[rest.length - 1].id : null;
-      setOpenFileId(naechste);
       if (!naechste) {
+        setOpenFileId(null);
         setSplit(false);
         navigate('#/files');
       } else {
-        navigate(`#/datei/${naechste}`);
+        zeigeDatei(naechste);
       }
     }
   }
@@ -447,8 +473,7 @@ export function FilesPage() {
     if (split && fokus === 'rechts') {
       setZweite(id);
     } else {
-      setOpenFileId(id);
-      navigate(`#/datei/${id}`);
+      zeigeDatei(id);
     }
   }
 
@@ -580,7 +605,7 @@ export function FilesPage() {
         const pfad = nasPfad(node.id);
         const eltern = pfad.includes('/') ? pfad.slice(0, pfad.lastIndexOf('/')) : '';
         await nasLoeschen(pfad);
-        setNasStart(null);
+        if (openFileId === node.id || zweite === node.id) tabSchliessen(node.id);
         if (selectedFolder === node.id) setSelectedFolder(nasId(eltern));
         await ladeNas(eltern);
         return;
@@ -1127,16 +1152,32 @@ export function FilesPage() {
                   }`}
                 >
                   <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" onMouseDown={() => setFokus('links')}>
-                    <EditorPane
-                      nodeId={openFileId}
-                      stand={stand}
-                      onClose={() => tabSchliessen(openFileId)}
-                      zusatz={<AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />}
-                    />
+                    {istNas(openFileId) ? (
+                      <SyncDatei
+                        pfad={nasPfad(openFileId)}
+                        angabe={syncAngabe(openFileId)}
+                        onClose={() => tabSchliessen(openFileId)}
+                      />
+                    ) : (
+                      <EditorPane
+                        nodeId={openFileId}
+                        stand={stand}
+                        onClose={() => tabSchliessen(openFileId)}
+                        zusatz={<AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />}
+                      />
+                    )}
                   </div>
                   {split && zweite && (
                     <div className="hidden h-full min-h-0 min-w-0 flex-1 flex-col lg:flex" onMouseDown={() => setFokus('rechts')}>
-                      <EditorPane nodeId={zweite} onClose={() => tabSchliessen(zweite)} />
+                      {istNas(zweite) ? (
+                        <SyncDatei
+                          pfad={nasPfad(zweite)}
+                          angabe={syncAngabe(zweite)}
+                          onClose={() => tabSchliessen(zweite)}
+                        />
+                      ) : (
+                        <EditorPane nodeId={zweite} onClose={() => tabSchliessen(zweite)} />
+                      )}
                     </div>
                   )}
                 </div>
@@ -1195,7 +1236,11 @@ export function FilesPage() {
                   <SyncBereich
                     pfad={nasPfad(selectedFolder)}
                     onPfad={nasGehe}
-                    startDatei={nasStart}
+                    onDatei={(eintrag) =>
+                      openNode(
+                        alsKnoten(eintrag),
+                      )
+                    }
                     pfadleiste={false}
                   />
                 </div>
