@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export type MenuEntry =
-  | { kind: 'item'; label: string; icon?: ReactNode; onClick: () => void; danger?: boolean; shortcut?: string; disabled?: boolean }
+  | { kind: 'item'; label: string; icon?: ReactNode; onClick?: () => void; danger?: boolean; shortcut?: string; disabled?: boolean }
   | { kind: 'separator' };
 
 /** Rechtsklick-Menü im App-Stil — ersetzt das Browser-Menü im Baum und in der Liste. */
@@ -53,7 +53,7 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
             disabled={entry.disabled}
             onClick={() => {
               onClose();
-              entry.onClick();
+              entry.onClick?.();
             }}
           >
             <span style={{ display: 'flex', width: 15, height: 15 }}>{entry.icon}</span>

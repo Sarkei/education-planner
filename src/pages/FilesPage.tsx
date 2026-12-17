@@ -630,6 +630,51 @@ export function FilesPage() {
           icon: <Download className="h-3.5 w-3.5" />,
           onClick: () => void nasHerunterladen(eintrag),
         });
+      } else {
+        /*
+         * Anlegen und Hochladen auch aus dem Menü des Ordners selbst — bis 3.4.3
+         * gab es hier nur Öffnen/Umbenennen/Löschen, die vier Aktionen der
+         * Knopfleiste galten immer nur für die aktuelle Auswahl. Der Klick setzt
+         * zuerst die Auswahl auf diesen Ordner; die Aktionen darunter hängen
+         * beide an `folderForNew`.
+         */
+        liste.push({ kind: 'separator' });
+        liste.push({
+          kind: 'item',
+          label: 'Neuer Ordner',
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
+          onClick: () => {
+            setSelectedFolder(node.id);
+            setNewFolderOpen(true);
+          },
+        });
+        liste.push({
+          kind: 'item',
+          label: 'Neue Datei',
+          icon: <FilePlus className="h-3.5 w-3.5" />,
+          onClick: () => {
+            setSelectedFolder(node.id);
+            neueDatei(node.id, node.name);
+          },
+        });
+        liste.push({
+          kind: 'item',
+          label: 'Datei hochladen',
+          icon: <Upload className="h-3.5 w-3.5" />,
+          onClick: () => {
+            setSelectedFolder(node.id);
+            fileInput.current?.click();
+          },
+        });
+        liste.push({
+          kind: 'item',
+          label: 'Ordner hochladen',
+          icon: <FolderUp className="h-3.5 w-3.5" />,
+          onClick: () => {
+            setSelectedFolder(node.id);
+            setOrdnerUpload(true);
+          },
+        });
       }
       liste.push({ kind: 'separator' });
       liste.push({
@@ -652,45 +697,60 @@ export function FilesPage() {
       return liste;
     }
     const entries: MenuEntry[] = [];
-    entries.push({
-      kind: 'item',
-      label: 'Neuer Ordner',
-      icon: <FolderPlus className="h-3.5 w-3.5" />,
-      onClick: () => setNewFolderOpen(true),
-    });
-    entries.push({
-      kind: 'item',
-      label: 'Neue Datei',
-      icon: <FilePlus className="h-3.5 w-3.5" />,
-      onClick: () => neueDatei(node && node.kind === 'folder' ? node.id : folderForNew, node?.name ?? currentTitle),
-    });
-    entries.push({ kind: 'separator' });
-    entries.push({
-      kind: 'item',
-      label: 'Einfügen',
-      icon: <ClipboardPaste className="h-3.5 w-3.5" />,
-      shortcut: 'Strg+V',
-      disabled: !clipboard,
-      onClick: () => void paste(),
-    });
+    /*
+     * Nur-Lese-Knoten (geteilt mit „ansehen") dürfen im Menü nichts anbieten,
+     * was der Server ohnehin mit 403 abweist: anlegen, umbenennen, verschieben,
+     * duplizieren, löschen, teilen. Vorher stand alles im Menü und lief ins
+     * Leere — gemessen am 17.12.2026 mit einem Konto ohne Schreibrecht.
+     */
+    const schreibrecht = !node || node.permission !== 'view';
+    if (node && node.permission === 'view') {
+      entries.push({ kind: 'item', label: 'Nur Leserecht', disabled: true });
+      entries.push({ kind: 'separator' });
+    }
+    if (schreibrecht) {
+      entries.push({
+        kind: 'item',
+        label: 'Neuer Ordner',
+        icon: <FolderPlus className="h-3.5 w-3.5" />,
+        onClick: () => setNewFolderOpen(true),
+      });
+      entries.push({
+        kind: 'item',
+        label: 'Neue Datei',
+        icon: <FilePlus className="h-3.5 w-3.5" />,
+        onClick: () => neueDatei(node && node.kind === 'folder' ? node.id : folderForNew, node?.name ?? currentTitle),
+      });
+      entries.push({ kind: 'separator' });
+      entries.push({
+        kind: 'item',
+        label: 'Einfügen',
+        icon: <ClipboardPaste className="h-3.5 w-3.5" />,
+        shortcut: 'Strg+V',
+        disabled: !clipboard,
+        onClick: () => void paste(),
+      });
+    }
     if (!node) return entries;
 
     entries.push({ kind: 'separator' });
     entries.push({
       kind: 'item',
-      label: node.kind === 'folder' ? 'Öffnen' : 'Bearbeiten',
+      label: node.kind === 'folder' ? 'Öffnen' : schreibrecht ? 'Bearbeiten' : 'Ansehen',
       icon: <ExternalLink className="h-3.5 w-3.5" />,
       onClick: () => openNode(node),
     });
-    entries.push({
-      kind: 'item',
-      label: 'Umbenennen',
-      icon: <Pencil className="h-3.5 w-3.5" />,
-      onClick: () => {
-        setRenaming(node);
-        setRenameValue(node.name);
-      },
-    });
+    if (schreibrecht) {
+      entries.push({
+        kind: 'item',
+        label: 'Umbenennen',
+        icon: <Pencil className="h-3.5 w-3.5" />,
+        onClick: () => {
+          setRenaming(node);
+          setRenameValue(node.name);
+        },
+      });
+    }
     entries.push({ kind: 'separator' });
     entries.push({
       kind: 'item',
@@ -699,47 +759,54 @@ export function FilesPage() {
       shortcut: 'Strg+C',
       onClick: () => setClipboard({ mode: 'copy', node }),
     });
-    entries.push({
-      kind: 'item',
-      label: 'Ausschneiden',
-      icon: <Scissors className="h-3.5 w-3.5" />,
-      shortcut: 'Strg+X',
-      onClick: () => setClipboard({ mode: 'cut', node }),
-    });
-    entries.push({
-      kind: 'item',
-      label: 'Duplizieren',
-      icon: <CopyPlus className="h-3.5 w-3.5" />,
-      onClick: async () => {
-        try {
-          await api(`/nodes/${node.id}/copy`, { body: { parentId: node.parentId ?? null } });
-          await load();
-        } catch (e) {
-          setError(e instanceof Error ? e.message : 'Duplizieren fehlgeschlagen.');
-        }
-      },
-    });
+    if (schreibrecht) {
+      entries.push({
+        kind: 'item',
+        label: 'Ausschneiden',
+        icon: <Scissors className="h-3.5 w-3.5" />,
+        shortcut: 'Strg+X',
+        onClick: () => setClipboard({ mode: 'cut', node }),
+      });
+      entries.push({
+        kind: 'item',
+        label: 'Duplizieren',
+        icon: <CopyPlus className="h-3.5 w-3.5" />,
+        onClick: async () => {
+          try {
+            await api(`/nodes/${node.id}/copy`, { body: { parentId: node.parentId ?? null } });
+            await load();
+          } catch (e) {
+            setError(e instanceof Error ? e.message : 'Duplizieren fehlgeschlagen.');
+          }
+        },
+      });
+    }
+    if (node.permission === 'owner') {
+      entries.push({ kind: 'separator' });
+      entries.push({
+        kind: 'item',
+        label: 'Teilen',
+        icon: <Share2 className="h-3.5 w-3.5" />,
+        onClick: () => setShareNode(node),
+      });
+    }
     entries.push({ kind: 'separator' });
-    entries.push({
-      kind: 'item',
-      label: 'Teilen',
-      icon: <Share2 className="h-3.5 w-3.5" />,
-      onClick: () => setShareNode(node),
-    });
     entries.push({
       kind: 'item',
       label: 'Herunterladen',
       icon: <Download className="h-3.5 w-3.5" />,
       onClick: () => void download(node),
     });
-    entries.push({ kind: 'separator' });
-    entries.push({
-      kind: 'item',
-      label: 'In den Papierkorb',
-      icon: <Trash2 className="h-3.5 w-3.5" />,
-      danger: true,
-      onClick: () => void remove(node),
-    });
+    if (schreibrecht) {
+      entries.push({ kind: 'separator' });
+      entries.push({
+        kind: 'item',
+        label: 'In den Papierkorb',
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        danger: true,
+        onClick: () => void remove(node),
+      });
+    }
     return entries;
   }
 
@@ -1010,7 +1077,7 @@ export function FilesPage() {
                     })}
                   </div>
                   <button
-                    className={`btn btn-ghost hidden !px-1.5 !py-1 md:inline-flex ${split ? 'text-[var(--accent)]' : ''}`}
+                    className={`btn btn-ghost nur-desktop-flex !px-1.5 !py-1 ${split ? 'text-[var(--accent)]' : ''}`}
                     onClick={splitUmschalten}
                     disabled={tabs.length < 2}
                     title={split ? 'Splitscreen schließen' : 'Zweites Dokument daneben öffnen'}
@@ -1020,7 +1087,7 @@ export function FilesPage() {
                 </div>
                 <div
                   className={`h-full min-h-0 flex-1 ${
-                    split && zweite ? 'grid grid-rows-1 md:grid-cols-2 md:divide-x md:divide-[var(--line)]' : 'flex'
+                    split && zweite ? 'grid grid-rows-1 lg:grid-cols-2 lg:divide-x lg:divide-[var(--line)]' : 'flex'
                   }`}
                 >
                   <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" onMouseDown={() => setFokus('links')}>
@@ -1032,7 +1099,7 @@ export function FilesPage() {
                     />
                   </div>
                   {split && zweite && (
-                    <div className="hidden h-full min-h-0 min-w-0 flex-1 flex-col md:flex" onMouseDown={() => setFokus('rechts')}>
+                    <div className="hidden h-full min-h-0 min-w-0 flex-1 flex-col lg:flex" onMouseDown={() => setFokus('rechts')}>
                       <EditorPane nodeId={zweite} onClose={() => tabSchliessen(zweite)} />
                     </div>
                   )}

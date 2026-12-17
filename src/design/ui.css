@@ -1283,7 +1283,8 @@ a.liste__zeile:hover {
 }
 
 .nur-desktop,
-.nur-desktop-inline {
+.nur-desktop-inline,
+.nur-desktop-flex {
   display: none;
 }
 
@@ -1298,6 +1299,14 @@ a.liste__zeile:hover {
 
   .nur-desktop-inline {
     display: inline;
+  }
+
+  /*
+   * Für Knöpfe: `hidden` aus Tailwind verliert gegen `.btn`, deshalb braucht der
+   * Splitscreen (ab 1024 px) eine eigene Regel statt einer Utility-Klasse.
+   */
+  .nur-desktop-flex {
+    display: inline-flex;
   }
 }
 

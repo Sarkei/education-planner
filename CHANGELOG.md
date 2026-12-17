@@ -6,6 +6,42 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.4.4] — 17.12.2026
+
+### Behoben
+- **Ziehen in einen Ordner landete wieder oben.** Das Ablegen auf einer Baumzeile
+  löste zwei Aufrufe aus: erst „in diesen Ordner", dann noch „in die oberste
+  Ebene" (das Ereignis lief bis zur Wurzel durch). Im Netzwerk standen zwei
+  `PATCH /api/nodes/<id>` hintereinander. Jetzt bleibt nur das Ziel unter dem
+  Zeiger stehen (`stopPropagation` in `src/components/Tree.tsx`).
+- **Geteilte Dateien mit Bearbeiten-Recht öffneten nur lesend.** `nodeAccess`
+  gab das ermittelte Recht nicht an den Knoten weiter, `toDto` las deshalb bei
+  jeder Einzelabfrage „view" — der Editor zeigte Geteiltes immer als „nur
+  ansehen". Jetzt trägt der Knoten sein Recht (`server/guards.ts`).
+- **Hochladen in den Sync-Ordner scheiterte über http.** `crypto.randomUUID()`
+  gibt es nur in sicheren Kontexten; über die LAN-Adresse blieb die Datei mit
+  „crypto.randomUUID is not a function" aus. Ausweichweg in `src/lib/nas.ts`
+  (`auftragsKennung`).
+- **Meldungen führten ins Leere.** Papierkorb-Erinnerung und Freigabe-Meldung
+  trugen den Host `education.nas-timgreen.com` (gibt es nicht); die
+  Freigabe-Meldung außerdem die falsche Route `#/file/<id>`. Beides läuft jetzt
+  über `PUBLIC_BASE_URL` und `#/datei/<id>`.
+
+### Geändert
+- **Rechtsklick-Menü je Knotentyp vollständig und ehrlich.** Knoten mit nur
+  Leserecht bieten nur noch Ansehen, Kopieren und Herunterladen (mit Hinweis
+  „Nur Leserecht"); „Teilen" erscheint nur beim Eigentümer. Ein NAS-Ordner hat
+  jetzt auch Neuer Ordner, Neue Datei, Datei hochladen und Ordner hochladen.
+- **Splitscreen erst ab 1024 px.** Bisher standen zwei Dokumente ab 768 px
+  nebeneinander (je etwa 360 px breit). Der Knopf erscheint ebenfalls erst dort;
+  `hidden` aus Tailwind hatte gegen `.btn` verloren, deshalb die neue Regel
+  `.nur-desktop-flex` in `src/design/ui.css`.
+- **PDF-Anmerkungen in Echtzeit.** Ein zweiter Nutzer sieht die Beiträge des
+  ersten ohne Neuladen: `GET /api/nodes/:id/annotate/stand` (wenige Zahlen, alle
+  2,5 s), Zusammenführen je Seite statt Überschreiben, und `PUT` mit `stand`
+  lehnt mit 409 ab, wenn inzwischen jemand anderes gesichert hat. Damit geht
+  auch bei gleichzeitigem Zeichnen nichts verloren.
+
 ## [3.4.3] — 16.12.2026
 
 ### Geändert

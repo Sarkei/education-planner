@@ -40,6 +40,22 @@ export function nasId(pfad: string): string {
 }
 
 /**
+ * Kennung für einen Upload-Auftrag.
+ *
+ * `crypto.randomUUID()` gibt es nur in sicheren Kontexten (https, localhost).
+ * Wer die App über die LAN-Adresse mit http öffnet, bekam beim Hochladen in den
+ * Sync-Ordner „crypto.randomUUID is not a function" und die Datei blieb weg.
+ * Deshalb hier ein Ausweichweg ohne diesen Aufruf.
+ */
+export function auftragsKennung(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const zufall = () => Math.random().toString(36).slice(2, 10);
+  return `u-${Date.now().toString(36)}-${zufall()}${zufall()}`;
+}
+
+/**
  * Elternschlüssel im Baum: bei `IT/Netz` der Ordner `IT`, in der obersten Ebene
  * `null` — dort stehen die Einträge neben den eigenen Dateien.
  */
@@ -93,7 +109,7 @@ export async function nasHochladen(
   ziel: string,
   fortschritt: (prozent: number) => void,
 ): Promise<void> {
-  const auftrag = crypto.randomUUID();
+  const auftrag = auftragsKennung();
   const stuecke = Math.max(1, Math.ceil(datei.size / CHUNK));
   for (let i = 0; i < stuecke; i += 1) {
     const stueck = datei.slice(i * CHUNK, Math.min(datei.size, (i + 1) * CHUNK));

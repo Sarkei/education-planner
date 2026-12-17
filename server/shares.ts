@@ -65,13 +65,19 @@ sharesRouter.post('/:id', requireAuth, async (req: AuthRequest, res) => {
     );
     const n = datei.rows[0];
     if (n) {
+      /*
+       * Der Link muss in der App auf die Datei führen: richtiger Host und die
+       * Route `#/datei/<id>` (vorher `education.nas-timgreen.com/#/file/…` —
+       * beides falsch, der Tipp auf die Meldung lief ins Leere).
+       */
+      const basis = (process.env.PUBLIC_BASE_URL || 'https://education-planner.nas-timgreen.com').replace(/\/+$/, '');
       await benachrichtige(pool, sendeAn(parsed.data.userId), parsed.data.userId, {
         kategorie: 'erinnerung',
         ereignis: 'freigabe',
         schluessel: `${req.params.id}-${parsed.data.permission}`,
         titel: 'Für dich freigegeben',
         text: `${wer.rows[0]?.name ?? 'Jemand'} hat „${n.name}" für dich ${parsed.data.permission === 'edit' ? 'zum Bearbeiten' : 'zum Ansehen'} freigegeben.`,
-        url: `https://education.nas-timgreen.com/#/file/${req.params.id}`,
+        url: `${basis}/#/datei/${req.params.id}`,
         tag: 'freigabe',
         dringend: true,
       });

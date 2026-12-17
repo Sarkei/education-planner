@@ -180,6 +180,13 @@ async function papierkorbTick(jetzt: Jetzt): Promise<void> {
   const { heute, stunde, wochentag } = jetzt;
   if (!(wochentag === 0 && stunde >= 17 && stunde <= 20)) return;
 
+  /*
+   * Die Meldung führt in die App zurück — also an die Adresse, unter der die
+   * App läuft. Vorher stand dort `education.nas-timgreen.com`, ein Host, den es
+   * nicht gibt: der Tipp auf die Erinnerung lief ins Leere.
+   */
+  const basis = (process.env.PUBLIC_BASE_URL || 'https://education-planner.nas-timgreen.com').replace(/\/+$/, '');
+
   try {
     const r = await pool.query<{ owner_id: number; n: string; aeltestes: string | null }>(
       `SELECT owner_id, COUNT(*)::text AS n,
@@ -194,7 +201,7 @@ async function papierkorbTick(jetzt: Jetzt): Promise<void> {
         schluessel: heute,
         titel: 'Im Papierkorb liegt noch etwas',
         text: `${z.n} ${Number(z.n) === 1 ? 'Datei' : 'Dateien'}${z.aeltestes ? `, älteste seit ${z.aeltestes}` : ''}. Wiederherstellen oder endgültig löschen.`,
-        url: 'https://education.nas-timgreen.com/#/trash',
+        url: `${basis}/#/trash`,
         tag: 'papierkorb',
         rhythmus: 'abend',
       });

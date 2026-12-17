@@ -46,11 +46,21 @@ export function Tree({ nodes, selectedId, onSelect, onDrop, expanded, toggle, on
             onDragOver={(e) => {
               if (node.kind !== 'folder') return;
               e.preventDefault();
+              /* Ohne stopPropagation legt auch die Wurzel darunter ihr Ziel an. */
+              e.stopPropagation();
               setDropTarget(node.id);
             }}
             onDragLeave={() => setDropTarget((current) => (current === node.id ? null : current))}
             onDrop={(e) => {
               e.preventDefault();
+              /*
+               * Wichtig: Das Ablegen auf einer Zeile darf nicht bis zur Wurzel
+               * durchschlagen. Vorher liefen beide Rückrufe — erst „in diesen
+               * Ordner", dann „in die oberste Ebene" (parentId null). Die Datei
+               * landete deshalb wieder oben; im Prüflauf am 17.12.2026 standen
+               * zwei PATCH-Aufrufe hintereinander im Netzwerk.
+               */
+              e.stopPropagation();
               setDropTarget(null);
               if (node.kind === 'folder' && e.dataTransfer.files?.length && onFilesDrop) {
                 onFilesDrop(e.dataTransfer.files, node.id);

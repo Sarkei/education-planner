@@ -68,6 +68,8 @@ export type NodeRow = {
   updated_at: string;
   position: number;
   special?: string | null;
+  /** Recht des anfragenden Nutzers — wird von `nodeAccess` mitgegeben. */
+  permission?: string | null;
 };
 
 export type Access = { node: NodeRow; level: 'owner' | 'edit' | 'view' };
@@ -106,7 +108,13 @@ export async function nodeAccess(nodeId: string, userId: number): Promise<Access
   }
   if (!level) return null;
   const node = await loadNode(nodeId);
-  return node ? { node, level } : null;
+  /*
+   * Das ermittelte Recht gehört an den Knoten: `toDto` liest `row.permission`,
+   * `loadNode` (SELECT *) liefert die Spalte aber nicht. Vorher kam deshalb bei
+   * jeder Einzelabfrage „view" heraus — ein geteilter Ordner mit Bearbeiten-
+   * Recht öffnete seine Dateien im Editor trotzdem nur lesend.
+   */
+  return node ? { node: { ...node, permission: level }, level } : null;
 }
 
 export async function loadNode(nodeId: string): Promise<NodeRow | null> {

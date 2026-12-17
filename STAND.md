@@ -1,4 +1,4 @@
-# Stand Education Planner — 16.12.2026 (3.4.3)
+# Stand Education Planner — 17.12.2026 (3.4.4)
 
 ## Läuft
 
@@ -8,7 +8,9 @@
   steht dort nicht mehr; vorher Zweig bzw. Seite `#/sync`): Originale ansehen,
   bearbeiten, hochladen, verschieben, löschen und als Textdatei anlegen — nur für
   das Konto aus `NAS_USER`.
-- Datei-Reiter und Splitscreen (zwei Dokumente nebeneinander ab 768 px).
+- Datei-Reiter und Splitscreen (zwei Dokumente nebeneinander ab 1024 px).
+- Rechtsklick-Menü je Knotentyp: eigener Knoten alles, Nur-Lese-Knoten nur
+  Ansehen/Kopieren/Herunterladen, NAS-Ordner samt Anlegen und Hochladen.
 - Office-Editor für docx/xlsx/pptx/odt/ods/odp über ONLYOFFICE, Co-Editing mehrerer Nutzer.
 - Automatisches Speichern mit Versionen (letzte 20 bleiben).
 - Freigaben pro Ordner/Datei (ansehen/bearbeiten, vererbt auf alles darunter), Ansicht
@@ -21,10 +23,17 @@
 - Chat: direkt und Gruppe, Ungelesen-Zähler, Dateiversand mit automatischem Leserecht.
 - Volltextsuche über Word, Excel, PowerPoint, PDF und Text (`tsvector`, deutsche Wortstämme).
 - Vorschau für PDF, Bilder, Audio, Video, Code; PDF mit Zeichnen (Desktop).
+- PDF-Anmerkungen mehrerer Nutzer laufen in Echtzeit zusammen (Stand-Abfrage alle
+  2,5 s, Zusammenführen je Seite, 409 statt Überschreiben).
 - Handy: Office und PDF nur lesend, Text und Markdown editierbar.
 
 ## Zuletzt geändert
 
+- 17.12.2026 — 3.4.4: Ziehen in einen Ordner bleibt im Ordner (zwei Aufrufe
+  vorher), geteilte Dateien mit Bearbeiten-Recht öffnen bearbeitbar, Upload in
+  den Sync-Ordner über http, Meldungen mit richtigem Host und Route,
+  Rechtsklick-Menü je Knotentyp, Splitscreen ab 1024 px, PDF-Anmerkungen in
+  Echtzeit.
 - 16.12.2026 — 3.4.3: Der Dateibaum am Handy öffnet im Vollbild; vorher 19 rem
   breit, wodurch ab der dritten Ebene keine Namen mehr lesbar waren.
 - 16.12.2026 — 3.4.2: „Dateien" zeigt nur noch den Sync-Ordner (keine
@@ -42,11 +51,11 @@
 
 ## Bekannte Grenzen
 
-- WebUntis braucht `WEBUNTIS_SCHOOL`, `WEBUNTIS_USER`, `WEBUNTIS_PASSWORD`,
-  `WEBUNTIS_PERSON_ID` in der Container-Umgebung; ohne sie bleibt der Stundenplan leer.
-- `.drawio` ist als XML bearbeitbar, es gibt kein Zeichenblatt.
-- PDF-Annotationen werden nicht in Echtzeit zwischen Nutzern abgeglichen (nur Office).
-- Chat fragt alle fünf Sekunden; kein WebSocket.
+- WebUntis wird je Nutzer in `#/einstellungen` verbunden (Schule suchen, Benutzer,
+  Passwort); ohne Zugang bleibt der Stundenplan leer.
+- `.drawio` läuft über den öffentlichen draw.io-Editor (`DRAWIO_URL`), für einen
+  eigenen Container genügt die Variable.
+- Chat fragt weiter alle fünf Sekunden; Zustellung per Push/SSE ist nicht gebaut.
 
 ## Deploy
 

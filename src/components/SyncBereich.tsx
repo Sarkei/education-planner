@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, apiBlob } from '../lib/api';
-import type { NasEintrag } from '../lib/nas';
+import { auftragsKennung, type NasEintrag } from '../lib/nas';
 import { Modal } from './Modal';
 import { ContextMenu, type MenuEntry } from './ContextMenu';
 
@@ -204,7 +204,7 @@ export function SyncBereich({ pfad, onPfad, startDatei = null, pfadleiste = true
   async function hochladen(dateien: File[], zielOrdner: string): Promise<void> {
     for (const datei of dateien) {
       setUploads((alt) => [...alt, { name: datei.name, prozent: 0 }]);
-      const auftrag = crypto.randomUUID();
+      const auftrag = auftragsKennung();
       const stuecke = Math.max(1, Math.ceil(datei.size / CHUNK));
       try {
         for (let i = 0; i < stuecke; i += 1) {

@@ -37,6 +37,8 @@ const ZOOM_SCHRITT = 1.25;
 const SICHERN_NACH_MS = 1_200;
 /** Spätestens nach dieser Zeit sichern, auch bei Dauerzeichnen. */
 const SICHERN_SPAETESTENS_MS = 8_000;
+/** Takt der Abfrage, ob ein anderer Nutzer mitgezeichnet hat. */
+const ZUSAMMENARBEIT_MS = 2_500;
 
 /**
  * Zusatzdaten für pdf.js. Ohne diese Angaben fehlen Standardschriften,
@@ -144,6 +146,15 @@ export function PdfViewer({
   /** Aktuelle Kennung für das Sichern aus Timer- und Aufräumfunktionen. */
   const idStand = useRef(nodeId);
   idStand.current = nodeId;
+  /**
+   * Zusammenarbeit mehrerer Nutzer: `letzterStand` ist der Zeitstempel, den der
+   * Server zuletzt gemeldet hat (Grundlage der Konflikterkennung), `eigeneSeiten`
+   * sammelt die Seiten, die hier seit dem letzten Sichern geändert wurden. Nur
+   * die bleiben beim Zusammenführen stehen, alles andere kommt vom Server.
+   */
+  const letzterStand = useRef<string | null>(null);
+  const eigeneSeiten = useRef<Set<number>>(new Set());
+  const [mitleser, setMitleser] = useState<string | null>(null);
 
   /**
    * Anmerkungen laden. Sie liegen als eigener Stand beim Server; das PDF
@@ -155,7 +166,9 @@ export function PdfViewer({
     setZustand('gespeichert');
     void (async () => {
       try {
-        const daten = await api<{ seiten: Record<string, SeitenAnmerkungen> }>(`/nodes/${nodeId}/annotate`);
+        const daten = await api<{ seiten: Record<string, SeitenAnmerkungen>; gespeichert?: string | null }>(
+          `/nodes/${nodeId}/annotate`,
+        );
         if (abgebrochen) return;
         const geladen: Record<number, SeitenAnmerkungen> = {};
         for (const [nr, wert] of Object.entries(daten.seiten ?? {})) {
@@ -165,6 +178,9 @@ export function PdfViewer({
         verlauf.current = [];
         zukunft.current = [];
         ungesichert.current = false;
+        letzterStand.current = daten.gespeichert ?? null;
+        eigeneSeiten.current = new Set();
+        setMitleser(null);
         setAnmerkungen(geladen);
         standMelden();
       } catch (e) {
@@ -188,12 +204,26 @@ export function PdfViewer({
     ungesichert.current = false;
     setZustand('speichert');
     try {
-      await api(`/nodes/${id}/annotate`, { method: 'PUT', body: { seiten } });
+      const antwort = await api<{ gespeichert?: string | null }>(`/nodes/${id}/annotate`, {
+        method: 'PUT',
+        body: { seiten, stand: letzterStand.current },
+      });
+      letzterStand.current = antwort.gespeichert ?? null;
+      eigeneSeiten.current = new Set();
       serieStart.current = 0;
       setZustand(ungesichert.current ? 'offen' : 'gespeichert');
     } catch (e) {
       ungesichert.current = true;
       setZustand('offen');
+      const status = (e as { status?: number }).status;
+      if (status === 409) {
+        // Ein anderer Nutzer hat inzwischen gezeichnet: zusammenführen, dann erneut.
+        await holeFremdenStand(id);
+        setZustand('offen');
+        if (sicherTimer.current) window.clearTimeout(sicherTimer.current);
+        sicherTimer.current = window.setTimeout(() => void sichere(), 400);
+        return;
+      }
       setHinweis(e instanceof Error ? e.message : 'Anmerkungen nicht gesichert — nächster Versuch folgt.');
       // Erneut versuchen, solange die Seite offen bleibt.
       if (sicherTimer.current) window.clearTimeout(sicherTimer.current);
@@ -237,6 +267,68 @@ export function PdfViewer({
       beimVerlassen();
     };
   }, []);
+
+  /**
+   * Fremden Stand holen und seitenweise zusammenführen.
+   *
+   * Der Server ersetzt beim Sichern den ganzen Stand; ohne Zusammenführen
+   * würde die Seite eines zweiten Nutzers verschwinden, sobald der erste
+   * speichert. Deshalb: Seiten, die hier seit dem letzten Sichern geändert
+   * wurden, bleiben stehen (auch bewusst geleerte), alles andere kommt vom
+   * Server.
+   */
+  async function holeFremdenStand(id: string): Promise<void> {
+    try {
+      const daten = await api<{ seiten: Record<string, SeitenAnmerkungen>; gespeichert?: string | null }>(
+        `/nodes/${id}/annotate`,
+      );
+      const zusammen: Record<number, SeitenAnmerkungen> = {};
+      for (const [nr, wert] of Object.entries(daten.seiten ?? {})) {
+        zusammen[Number(nr)] = { striche: wert.striche ?? [], texte: wert.texte ?? [] };
+      }
+      for (const nr of eigeneSeiten.current) {
+        const lokal = anmerkungenStand.current[nr];
+        if (lokal && (lokal.striche.length || lokal.texte.length)) zusammen[nr] = lokal;
+        else delete zusammen[nr];
+      }
+      anmerkungenStand.current = zusammen;
+      letzterStand.current = daten.gespeichert ?? null;
+      setAnmerkungen(zusammen);
+    } catch {
+      /* stiller Fehlschlag — der nächste Takt versucht es erneut */
+    }
+  }
+
+  /*
+   * Zusammenarbeit mehrerer Nutzer: alle paar Sekunden fragen, ob sich der
+   * Stand beim Server geändert hat. Nur dann wird die Zeichenebene geholt —
+   * die Abfrage selbst ist ein paar Zahlen groß. Ohne das sah ein zweiter
+   * Nutzer die Beiträge des ersten erst nach dem Neuladen.
+   */
+  useEffect(() => {
+    if (!nodeId || !darfBearbeiten) return;
+    let abgebrochen = false;
+    const takt = window.setInterval(() => {
+      if (abgebrochen || document.hidden) return;
+      void (async () => {
+        try {
+          const stand = await api<{ stand: string | null; von: string | null }>(
+            `/nodes/${nodeId}/annotate/stand`,
+          );
+          if (abgebrochen || !stand.stand || stand.stand === letzterStand.current) return;
+          await holeFremdenStand(String(nodeId));
+          if (!abgebrochen) setMitleser(stand.von ? `${stand.von} hat mitgezeichnet` : 'Stand zusammengeführt');
+        } catch {
+          /* nächster Takt */
+        }
+      })();
+    }, ZUSAMMENARBEIT_MS);
+    return () => {
+      abgebrochen = true;
+      window.clearInterval(takt);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodeId, darfBearbeiten]);
 
   // Dokument laden (die Bytes kommen über den Token-Link)
   useEffect(() => {
@@ -391,6 +483,7 @@ export function PdfViewer({
     const neuSeite = f(altSeite);
     if (neuSeite === altSeite) return;
     if (mitVerlauf) merken();
+    eigeneSeiten.current.add(seite);
     const neu = { ...gesamt, [seite]: neuSeite };
     anmerkungenStand.current = neu;
     setAnmerkungen(neu);
@@ -509,6 +602,18 @@ export function PdfViewer({
         <p className="flex items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--accent-soft)] px-3 py-1.5 text-[11.5px]">
           <span className="truncate">{hinweis}</span>
           <button className="btn btn-ghost !px-1.5 !py-0.5" onClick={() => setHinweis(null)} title="Hinweis schließen">
+            ×
+          </button>
+        </p>
+      )}
+      {mitleser && (
+        <p className="flex items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--accent-soft)] px-3 py-1.5 text-[11.5px]">
+          <span className="truncate">{mitleser}</span>
+          <button
+            className="btn btn-ghost !px-1.5 !py-0.5"
+            onClick={() => setMitleser(null)}
+            title="Hinweis schließen"
+          >
             ×
           </button>
         </p>

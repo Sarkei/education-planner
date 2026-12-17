@@ -58,6 +58,17 @@ const seiteSchema = z.object({
 
 const schema = z.object({
   seiten: z.array(seiteSchema).min(0).max(500),
+  /**
+   * Stand, den der Browser zuletzt vom Server gesehen hat. Fehlt er, gilt der
+   * Aufruf als „schreib, was ich habe" (Altverhalten, z. B. beim Verlassen der
+   * Seite per keepalive). Mit Stand erkennt der Server, dass inzwischen jemand
+   * anderes gesichert hat, und lehnt ab, statt dessen Seiten zu löschen.
+   */
+  stand: z
+    .string()
+    .datetime({ offset: true })
+    .or(z.string().datetime())
+    .nullish(),
 });
 
 export type SeiteDaten = { striche: z.infer<typeof strichSchema>[]; texte: z.infer<typeof textSchema>[] };
@@ -134,8 +145,7 @@ async function pdfKnoten(req: AuthRequest, res: Response) {
 }
 
 /** Anmerkungen eines Dokuments laden — je Seite ein Eintrag. */
-annotateRouter.get('/:id/annotate', requireAuth, async (req: AuthRequest, res) => {
-  const access = await pdfKnoten(req, res);
+annotateRouter.get('/:id/annotate', requireAuth, async (req: AuthRequest, res) => {  const access = await pdfKnoten(req, res);
   if (!access) return;
   const { rows } = await pool.query<{ seite: number; daten: SeiteDaten; updated_at: Date }>(
     'SELECT seite, daten, updated_at FROM pdf_anmerkungen WHERE node_id = $1 ORDER BY seite',
@@ -149,6 +159,39 @@ annotateRouter.get('/:id/annotate', requireAuth, async (req: AuthRequest, res) =
     if (!gespeichert || zeit > gespeichert) gespeichert = zeit;
   }
   res.json({ seiten, gespeichert });
+});
+
+/**
+ * Kurzer Stand der Anmerkungsebene — für die Zusammenarbeit mehrerer Nutzer.
+ *
+ * Der Betrachter fragt diesen Endpunkt alle paar Sekunden ab: ein paar Zahlen
+ * statt der ganzen Zeichenebene. Erst wenn `stand` sich ändert, wird der
+ * vollständige Stand geholt und seitenweise zusammengeführt. Vorher gab es
+ * keinen Weg zu sehen, dass ein zweiter Nutzer mitzeichnet.
+ */
+annotateRouter.get('/:id/annotate/stand', requireAuth, async (req: AuthRequest, res) => {
+  const access = await pdfKnoten(req, res);
+  if (!access) return;
+  const { rows } = await pool.query<{ seite: number; updated_at: Date; von: string | null }>(
+    `SELECT a.seite, a.updated_at, u.name AS von
+       FROM pdf_anmerkungen a
+       LEFT JOIN users u ON u.id = a.updated_by
+      WHERE a.node_id = $1
+      ORDER BY a.updated_at DESC`,
+    [access.node.id],
+  );
+  const seiten: Record<string, string> = {};
+  let stand: string | null = null;
+  let von: string | null = null;
+  for (const zeile of rows) {
+    const zeit = zeile.updated_at.toISOString();
+    seiten[String(zeile.seite)] = zeit;
+    if (!stand || zeit > stand) {
+      stand = zeit;
+      von = zeile.von;
+    }
+  }
+  res.json({ stand, seiten, von });
 });
 
 /**
@@ -174,6 +217,41 @@ annotateRouter.put('/:id/annotate', requireAuth, async (req: AuthRequest, res) =
   const seiten = eingabe.data.seiten.filter((s) => s.striche.length || s.texte.length);
   const nummern = seiten.map((s) => s.seite);
 
+  /*
+   * Hat ein anderer Nutzer seit dem zuletzt gesehenen Stand gesichert, wird
+   * nichts geschrieben: den Stand zu ersetzen würde dessen Seiten löschen
+   * (der Aufruf ersetzt den ganzen Stand). Der Browser bekommt den aktuellen
+   * Stand zurück, führt ihn seitenweise mit den eigenen Änderungen zusammen und
+   * schickt erneut — so bleibt von beiden Seiten alles erhalten.
+   */
+  if (eingabe.data.stand) {
+    const { rows } = await pool.query<{ neu: Date | null }>(
+      'SELECT max(updated_at) AS neu FROM pdf_anmerkungen WHERE node_id = $1',
+      [nodeId],
+    );
+    const fremd = rows[0]?.neu ? new Date(rows[0].neu).getTime() : 0;
+    if (fremd > new Date(eingabe.data.stand).getTime() + 2) {
+      const aktuell = await pool.query<{ seite: number; daten: SeiteDaten; updated_at: Date }>(
+        'SELECT seite, daten, updated_at FROM pdf_anmerkungen WHERE node_id = $1 ORDER BY seite',
+        [nodeId],
+      );
+      const fremdeSeiten: Record<string, SeiteDaten> = {};
+      let stand: string | null = null;
+      for (const zeile of aktuell.rows) {
+        fremdeSeiten[String(zeile.seite)] = zeile.daten;
+        const zeit = zeile.updated_at.toISOString();
+        if (!stand || zeit > stand) stand = zeit;
+      }
+      res.status(409).json({
+        fehler: 'konflikt',
+        message: 'Jemand anderes hat inzwischen mitgezeichnet — der Stand wird zusammengeführt.',
+        seiten: fremdeSeiten,
+        stand,
+      });
+      return;
+    }
+  }
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -197,7 +275,20 @@ annotateRouter.put('/:id/annotate', requireAuth, async (req: AuthRequest, res) =
     client.release();
   }
 
-  res.json({ ok: true, anmerkungen: seiten.length, gespeichert: new Date().toISOString() });
+  /*
+   * Den Stand aus der Datenbank zurückgeben, nicht die Uhr des Servers: der
+   * Browser vergleicht ihn beim nächsten Sichern mit dem Datenbankstand, und
+   * beide müssen dieselbe Quelle haben.
+   */
+  const nachher = await pool.query<{ stand: Date | null }>(
+    'SELECT max(updated_at) AS stand FROM pdf_anmerkungen WHERE node_id = $1',
+    [nodeId],
+  );
+  res.json({
+    ok: true,
+    anmerkungen: seiten.length,
+    gespeichert: nachher.rows[0]?.stand ? new Date(nachher.rows[0].stand).toISOString() : null,
+  });
 });
 
 /**
