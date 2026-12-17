@@ -23,6 +23,7 @@ import { notenRouter } from './noten';
 import { chatRouter } from './chat';
 import { diagrammRouter } from './diagramm';
 import { ensureNasDirs, nasRouter } from './nas';
+import { zustandRouter } from './zustand';
 
 /** Versand an einen Nutzer in der Form, die `benachrichtige` erwartet. */
 const sendeAn =
@@ -90,6 +91,8 @@ app.use('/api/diagramm', diagrammRouter);
 app.use('/api/nas', nasRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/assistent', assistentRouter);
+/* Ansicht je Konto: Baum, offene Dokumente — für Laptop und Handy gleich. */
+app.use('/api', zustandRouter);
 app.use('/api', officeRouter);
 
 app.use('/api', (_req, res) => {

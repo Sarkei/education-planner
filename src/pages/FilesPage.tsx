@@ -32,11 +32,13 @@ import { ShareDialog } from '../components/ShareDialog';
 import { Shell } from '../components/Shell';
 import { ContextMenu, type MenuEntry } from '../components/ContextMenu';
 import { CreateFileDialog } from '../components/CreateFileDialog';
+import { DokumentFenster } from '../components/DokumentFenster';
 import { EditorPane } from '../components/EditorPane';
 import { AssistentChat, AssistentKnopf } from '../components/AssistentChat';
 import { OrdnerUpload } from '../components/OrdnerUpload';
 import type { NodeItem } from '../lib/types';
 import { useAuth } from '../lib/auth';
+import { ladeAnsicht, merkeAnsicht } from '../lib/zustand';
 import { SyncBereich } from '../components/SyncBereich';
 import {
   alsKnoten,
@@ -74,6 +76,15 @@ function readExpanded(): Set<string> {
 function idFromHash(): string | null {
   const match = location.hash.match(/^#\/(?:edit|datei)\/([^/?#]+)/);
   return match ? match[1] : null;
+}
+
+/**
+ * PDF erkennen — am Namen, weil `special` bei eigenen Dateien nur die
+ * Sammelablage markiert; Einträge aus dem Sync tragen dort ihre Art.
+ */
+function istPdfKnoten(node: NodeItem | null): boolean {
+  if (!node || node.kind !== 'file') return false;
+  return node.special === 'pdf' || /\.pdf$/i.test(node.name);
 }
 
 export function FilesPage() {
@@ -154,6 +165,20 @@ export function FilesPage() {
     if (user?.nas) void ladeNas('');
   }, [user?.nas, ladeNas]);
 
+  /*
+   * Aufgeklappte Ordner des Sync-Baums nachladen. Nach dem Wiederherstellen der
+   * Ansicht stehen Ebenen offen, deren Inhalt dieses Gerät noch nicht kennt —
+   * ohne Nachladen bliebe der Zweig leer.
+   */
+  useEffect(() => {
+    if (!user?.nas) return;
+    for (const id of expanded) {
+      if (!istNas(id)) continue;
+      const pfad = nasPfad(id);
+      if (!nasGeladen.has(pfad)) void ladeNas(pfad);
+    }
+  }, [expanded, user?.nas, nasGeladen, ladeNas]);
+
   // Hash-Route folgen (Zurück-Taste, Direktlink)
   useEffect(() => {
     const onHash = () => setOpenFileId(idFromHash());
@@ -203,6 +228,54 @@ export function FilesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodes]);
 
+  /**
+   * Ansicht dieses Kontos vom Server: Baum, gewählter Ordner und offene
+   * Dokumente. So zeigt das Handy dieselben Ebenen und Dokumente wie der
+   * Laptop, an dem die Arbeit begonnen hat.
+   *
+   * Ein Dokument-Link im Hash hat Vorrang — der stammt aus einem Klick.
+   * `zustandBereit` verhindert, dass die noch leere Anfangsansicht den
+   * gespeicherten Stand überschreibt, bevor er ankommt.
+   */
+  const zustandBereit = useRef(false);
+  useEffect(() => {
+    let abgebrochen = false;
+    void ladeAnsicht()
+      .then((gespeichert) => {
+        if (abgebrochen || !gespeichert) return;
+        setExpanded(new Set(gespeichert.expanded));
+        setSelectedFolder(gespeichert.ordner);
+        setTabs(gespeichert.reiter);
+        setOpenFileId(idFromHash() ?? gespeichert.aktiv);
+        setZweite(gespeichert.zweite);
+        setSplit(gespeichert.split && Boolean(gespeichert.zweite));
+        setSidebarOpen(gespeichert.seite);
+        setChatOffen(gespeichert.chat);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!abgebrochen) zustandBereit.current = true;
+      });
+    return () => {
+      abgebrochen = true;
+    };
+  }, []);
+
+  // Jede Änderung an der Ansicht kurz danach sichern (entprellt, siehe lib/zustand).
+  useEffect(() => {
+    if (!zustandBereit.current) return;
+    merkeAnsicht({
+      expanded: [...expanded],
+      ordner: selectedFolder,
+      reiter: tabs,
+      aktiv: openFileId,
+      split,
+      zweite,
+      seite: sidebarOpen,
+      chat: chatOffen,
+    });
+  }, [expanded, selectedFolder, tabs, openFileId, split, zweite, sidebarOpen, chatOffen]);
+
   // Tastaturkürzel wie im Explorer
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -234,6 +307,19 @@ export function FilesPage() {
         : [...alt, { id: openFile.id, name: openFile.name }];
     });
   }, [openFile]);
+
+  /** PDF an der Kennung erkennen — für Reiter und Splitscreen. */
+  const istPdfId = useCallback(
+    (id: string | null) => istPdfKnoten(id ? nodes.find((n) => n.id === id) ?? null : null),
+    [nodes],
+  );
+
+  /**
+   * Ein PDF belegt die Hauptansicht nicht mehr: es öffnet ein Fenster über der
+   * Ordnerliste. Alles andere (Word, Excel, Text, Diagramm) bleibt im Editor.
+   */
+  const pdfAktiv = istPdfKnoten(openFile);
+  const editorOffen = Boolean(openFileId) && !pdfAktiv;
 
   /** Baumknoten inklusive der Einträge aus dem Sync — Pfadleiste und Auswahl brauchen beides. */
   const alleKnoten = useMemo(
@@ -285,21 +371,20 @@ export function FilesPage() {
   }, [nodes, nasKnoten, selectedFolder, user?.nas]);
 
   function toggle(id: string) {
-    const aufklappen = !expanded.has(id);
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-    if (aufklappen && istNas(id) && !nasGeladen.has(nasPfad(id))) void ladeNas(nasPfad(id));
   }
 
   /** Ordner über den Pfad oben anspringen; im Baum klappt er mit auf. */
   function waehleOrdner(node: NodeItem) {
     setSelectedFolder(node.id);
+    setOpenFileId(null);
+    navigate('#/files');
     setExpanded((prev) => new Set(prev).add(node.id));
-    if (istNas(node.id) && !nasGeladen.has(nasPfad(node.id))) void ladeNas(nasPfad(node.id));
     setDrawerOpen(false);
   }
 
@@ -307,18 +392,17 @@ export function FilesPage() {
   function nasGehe(pfad: string) {
     setSelectedFolder(nasId(pfad));
     setExpanded((prev) => new Set(prev).add(nasId(pfad)));
-    if (!nasGeladen.has(pfad)) void ladeNas(pfad);
   }
 
   function openNode(node: NodeItem) {
     // Aus dem Sync: Ordner öffnen den Bereich, Dateien darin den Betrachter.
     if (istNas(node.id)) {
       const pfad = nasPfad(node.id);
+      setOpenFileId(null);
       if (node.kind === 'folder') {
         setSelectedFolder(node.id);
         setNasStart(null);
         setExpanded((prev) => new Set(prev).add(node.id));
-        if (!nasGeladen.has(pfad)) void ladeNas(pfad);
         setDrawerOpen(false);
         return;
       }
@@ -336,15 +420,27 @@ export function FilesPage() {
       return;
     }
     if (node.kind === 'folder') {
+      /*
+       * Ein Ordnerklick führt immer zur Liste seiner Dateien — auch wenn gerade
+       * ein Dokument offen ist. Vorher blieb die Hauptansicht beim Dokument
+       * stehen und der Klick im Baum schien wirkungslos.
+       */
       setSelectedFolder(node.id);
+      setOpenFileId(null);
+      navigate('#/files');
       setExpanded((prev) => new Set(prev).add(node.id));
       setDrawerOpen(false);
       return;
     }
     setSelectedFolder(node.parentId ?? null);
-    if (split && fokus === 'rechts') {
+    if (split && fokus === 'rechts' && !istPdfKnoten(node)) {
       setZweite(node.id);
     } else {
+      // PDFs liegen im eigenen Fenster; ein Splitscreen daneben wäre doppelt.
+      if (istPdfKnoten(node)) {
+        setSplit(false);
+        setZweite(null);
+      }
       setOpenFileId(node.id);
       navigate(`#/datei/${node.id}`);
     }
@@ -370,9 +466,14 @@ export function FilesPage() {
   }
 
   function reiteWaehlen(id: string) {
-    if (split && fokus === 'rechts') {
+    // PDFs öffnen ein Fenster; an den Splitscreen kommen nur bearbeitbare Dokumente.
+    if (split && fokus === 'rechts' && !istPdfId(id)) {
       setZweite(id);
     } else {
+      if (istPdfId(id)) {
+        setSplit(false);
+        setZweite(null);
+      }
       setOpenFileId(id);
       navigate(`#/datei/${id}`);
     }
@@ -386,7 +487,7 @@ export function FilesPage() {
       setFokus('links');
       return;
     }
-    const anderes = tabs.find((t) => t.id !== openFileId);
+    const anderes = tabs.find((t) => t.id !== openFileId && !istPdfId(t.id));
     if (!anderes) return;
     setZweite(anderes.id);
     setFokus('rechts');
@@ -855,7 +956,7 @@ export function FilesPage() {
         ) : (
           <Tree
             nodes={user?.nas ? nasKnoten : nodes.filter((n) => !n.shared)}
-            selectedId={openFileId ?? selectedFolder}
+            selectedId={editorOffen ? openFileId : selectedFolder}
             onSelect={openNode}
             onDrop={(d, t) => void moveNode(d, t)}
             expanded={expanded}
@@ -869,7 +970,7 @@ export function FilesPage() {
             <p className="label mt-4">Mit mir geteilt</p>
             <Tree
               nodes={sharedRoots}
-              selectedId={openFileId ?? selectedFolder}
+              selectedId={editorOffen ? openFileId : selectedFolder}
               onSelect={openNode}
               onDrop={(d, t) => void moveNode(d, t)}
               expanded={expanded}
@@ -882,6 +983,70 @@ export function FilesPage() {
       </div>
     </>
   );
+
+  /**
+   * Reiterleiste über der Hauptspalte: offene Dokumente, Wechsel per Klick,
+   * Schließen per Kreuz. Sie steht jetzt über der Ordnerliste, nicht nur über
+   * dem Editor — PDFs öffnen ein Fenster darüber, ihre Reiter bleiben aber
+   * sichtbar und holen das Fenster zurück.
+   */
+  const offeneNichtPdf = tabs.filter((t) => !istPdfId(t.id));
+  const reiterLeiste =
+    tabs.length > 0 ? (
+      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--line)] px-1.5 py-1">
+        {editorOffen && (
+          <>
+            <button
+              className="iconbtn md:hidden"
+              onClick={() => setDrawerOpen(true)}
+              title="Dateibaum öffnen"
+              aria-label="Dateibaum öffnen"
+            >
+              <PanelLeftOpen />
+            </button>
+            <button
+              className="iconbtn nur-desktop-inline"
+              onClick={() => setSidebarOpen((v) => !v)}
+              title={sidebarOpen ? 'Baum einklappen' : 'Baum ausklappen'}
+              aria-label={sidebarOpen ? 'Baum einklappen' : 'Baum ausklappen'}
+            >
+              {sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+            </button>
+          </>
+        )}
+        <div className="scroll-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          {tabs.map((tab) => {
+            const aktiv = split && fokus === 'rechts' ? tab.id === zweite : tab.id === openFileId;
+            const offenIrgendwo = tab.id === openFileId || (split && tab.id === zweite);
+            return (
+              <span key={tab.id} className={`reiter ${aktiv ? 'is-aktiv' : offenIrgendwo ? 'is-offen' : ''}`}>
+                <button className="max-w-[11rem] truncate" onClick={() => reiteWaehlen(tab.id)} title={tab.name}>
+                  {tab.name}
+                </button>
+                <button
+                  className="rounded p-0.5 text-muted hover:text-[var(--danger)]"
+                  onClick={() => tabSchliessen(tab.id)}
+                  title="Reiter schließen"
+                  aria-label={`${tab.name} schließen`}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            );
+          })}
+        </div>
+        {offeneNichtPdf.length > 1 && (
+          <button
+            className={`btn btn-ghost nur-desktop-flex !px-1.5 !py-1 ${split ? 'text-[var(--accent)]' : ''}`}
+            onClick={splitUmschalten}
+            title={split ? 'Splitscreen schließen' : 'Zweites Dokument daneben öffnen'}
+            aria-label={split ? 'Splitscreen schließen' : 'Zweites Dokument daneben öffnen'}
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    ) : null;
 
   return (
     <Shell tab="files">
@@ -934,7 +1099,7 @@ export function FilesPage() {
         )}
 
         <main
-          className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${dragging ? 'bg-[var(--accent-soft)]' : ''}`}
+          className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${dragging ? 'bg-[var(--accent-soft)]' : ''}`}
           onDragOver={(e) => {
             if (e.dataTransfer.types.includes('Files')) {
               e.preventDefault();
@@ -981,8 +1146,31 @@ export function FilesPage() {
           )}
 
           <div className="flex min-h-0 flex-1">
-            <div className="min-h-0 min-w-0 flex-1">
-            {selectedFolder && istNas(selectedFolder) ? (
+            <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+            {reiterLeiste}
+            {openFileId && editorOffen ? (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div
+                  className={`min-h-0 flex-1 ${
+                    split && zweite ? 'grid grid-rows-1 lg:grid-cols-2 lg:divide-x lg:divide-[var(--line)]' : 'flex'
+                  }`}
+                >
+                  <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" onMouseDown={() => setFokus('links')}>
+                    <EditorPane
+                      nodeId={openFileId}
+                      stand={stand}
+                      onClose={() => tabSchliessen(openFileId)}
+                      zusatz={<AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />}
+                    />
+                  </div>
+                  {split && zweite && (
+                    <div className="hidden h-full min-h-0 min-w-0 flex-1 flex-col lg:flex" onMouseDown={() => setFokus('rechts')}>
+                      <EditorPane nodeId={zweite} onClose={() => tabSchliessen(zweite)} />
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : selectedFolder && istNas(selectedFolder) ? (
               <div className="flex h-full min-h-0 flex-col">
                 {/* In einem Sync-Ordner: Pfadleiste wie in der Ablage, darunter der
                     Bereich mit Liste, Vorschau und Editor. */}
@@ -1039,70 +1227,6 @@ export function FilesPage() {
                     startDatei={nasStart}
                     pfadleiste={false}
                   />
-                </div>
-              </div>
-            ) : openFileId ? (
-              <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-                {/* Reiter wie im Editor: Wechsel per Klick, Schließen per Kreuz, Split rechts daneben */}
-                <div className="flex items-center gap-1 border-b border-[var(--line)] px-1.5 py-1">
-                  <button
-                    className="iconbtn md:hidden"
-                    onClick={() => setDrawerOpen(true)}
-                    title="Dateibaum öffnen"
-                    aria-label="Dateibaum öffnen"
-                  >
-                    <PanelLeftOpen />
-                  </button>
-                  <div className="scroll-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-                    {tabs.map((tab) => {
-                      const aktiv = split && fokus === 'rechts' ? tab.id === zweite : tab.id === openFileId;
-                      const offenIrgendwo = tab.id === openFileId || (split && tab.id === zweite);
-                      return (
-                        <span
-                          key={tab.id}
-                          className={`reiter ${aktiv ? 'is-aktiv' : offenIrgendwo ? 'is-offen' : ''}`}
-                        >
-                          <button className="max-w-[11rem] truncate" onClick={() => reiteWaehlen(tab.id)} title={tab.name}>
-                            {tab.name}
-                          </button>
-                          <button
-                            className="rounded p-0.5 text-muted hover:text-[var(--danger)]"
-                            onClick={() => tabSchliessen(tab.id)}
-                            title="Reiter schließen"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      );
-                    })}
-                  </div>
-                  <button
-                    className={`btn btn-ghost nur-desktop-flex !px-1.5 !py-1 ${split ? 'text-[var(--accent)]' : ''}`}
-                    onClick={splitUmschalten}
-                    disabled={tabs.length < 2}
-                    title={split ? 'Splitscreen schließen' : 'Zweites Dokument daneben öffnen'}
-                  >
-                    <Columns2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div
-                  className={`h-full min-h-0 flex-1 ${
-                    split && zweite ? 'grid grid-rows-1 lg:grid-cols-2 lg:divide-x lg:divide-[var(--line)]' : 'flex'
-                  }`}
-                >
-                  <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" onMouseDown={() => setFokus('links')}>
-                    <EditorPane
-                      nodeId={openFileId}
-                      stand={stand}
-                      onClose={() => tabSchliessen(openFileId)}
-                      zusatz={<AssistentKnopf onClick={() => setChatOffen(true)} versteckt={chatOffen} />}
-                    />
-                  </div>
-                  {split && zweite && (
-                    <div className="hidden h-full min-h-0 min-w-0 flex-1 flex-col lg:flex" onMouseDown={() => setFokus('rechts')}>
-                      <EditorPane nodeId={zweite} onClose={() => tabSchliessen(zweite)} />
-                    </div>
-                  )}
                 </div>
               </div>
             ) : (
@@ -1271,6 +1395,19 @@ export function FilesPage() {
               }}
             />
           </div>
+
+          {/*
+           * PDF im eigenen Fenster: Die Hauptansicht bleibt bei der Ordnerliste,
+           * das Dokument schwebt darüber. Die Hülle lässt Klicks durch, damit
+           * Baum und Liste bedienbar bleiben (Ordnerwechsel schließt das
+           * Fenster). Auf dem Handy füllt es den Bereich, damit Textfelder und
+           * Stifte Platz haben.
+           */}
+          {pdfAktiv && openFileId && (
+            <DokumentFenster titel={openFile?.name ?? 'PDF'} onSchliessen={() => tabSchliessen(openFileId)}>
+              <EditorPane nodeId={openFileId} stand={stand} onClose={() => tabSchliessen(openFileId)} />
+            </DokumentFenster>
+          )}
         </main>
       </div>
 

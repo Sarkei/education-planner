@@ -34,7 +34,14 @@ Word-, Excel- und PowerPoint-Dateien direkt im Browser und hält Versionen fest.
   je Seite). Auf Wunsch gibt es eine Kopie mit eingebrannten Anmerkungen.
 - **draw.io** für `.drawio`/`.dio`: Zeichnungseditor als iframe (`DRAWIO_URL`), gesichert über
   denselben Textweg wie `.md`.
-- **Reiter und Splitscreen**: geöffnete Dokumente als Reiter, ab 1024 px zwei Seiten nebeneinander.
+- **PDF im eigenen Fenster**: ein PDF belegt die Hauptansicht nicht mehr — es öffnet ein Fenster
+  über der Ordnerliste (am Handy bildschirmfüllend, am Rechner schwebend). Baum und Dateiliste
+  bleiben bedienbar; ein Ordnerklick schließt das Fenster und zeigt den Ordnerinhalt.
+- **Ansicht je Konto gespeichert**: aufgeklappte Ordner, gewählter Ordner und offene Dokumente
+  liegen in der Datenbank (`ansicht_zustand`, `GET/PUT /api/zustand`). Dadurch zeigt jedes Gerät
+  mit demselben Konto dieselbe Ansicht — am Laptop anfangen, am Handy weiterlesen.
+- **Reiter und Splitscreen**: geöffnete Dokumente als Reiter über Liste und Editor, ab 1024 px
+  zwei Seiten nebeneinander (nur für bearbeitbare Dokumente, PDFs liegen im Fenster).
 - **Vorschau ohne Office**: PDF, Bilder (png/jpg/gif/webp/svg/bmp/tiff/avif),
   Audio (mp3/wav/ogg/m4a/flac/aac), Video (mp4/webm/mov/m4v/mkv); Text- und Code-Dateien (txt, md,
   csv, json, xml, html, css, js, ts, yml, ini, sh, sql, tex, log …) im Editor mit Strg+S.
