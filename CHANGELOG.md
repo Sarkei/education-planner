@@ -6,6 +6,22 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.5.4] — 17.12.2026
+
+### Behoben
+- **Grauer Rahmen um den Text beim Schreiben.** Das Eingabefeld trug einen
+  gestrichelten Umriss, und jede gespeicherte Textstelle bekam dauerhaft einen
+  Kasten in Textfarbe (40 % Deckkraft) — über einem gescannten Blatt sah das
+  aus wie eine Fremdfläche. Beides ist weg: beim Schreiben steht nur Text und
+  Cursor auf dem Blatt, der Umriss erscheint nur noch an der Stelle, über der
+  der Zeiger liegt (und beim Radieren gestrichelt).
+- **Textstellen ließen sich mit dem Text-Werkzeug nicht verschieben oder in der
+  Breite ziehen.** Dort öffnete jeder Klick nur den Editor; verschiebbar waren
+  Textstellen ausschließlich mit dem Auswahl-Werkzeug, was niemand ahnt. Jetzt
+  gilt für beide Werkzeuge dasselbe: Ziehen verschiebt, Ziehen an der rechten
+  Kante ändert die Breite (der Text bricht neu um), ein Tipp ohne Weg öffnet den
+  Text zum Ändern. Der Zeiger zeigt es an (`move` bzw. `ew-resize`).
+
 ## [3.5.3] — 17.12.2026
 
 ### Behoben

@@ -202,8 +202,11 @@ export function PdfZeichnen({
    * sieht dann noch den alten Stand. Einmal schlucken genügt.
    */
   const schloss = useRef(false);
-  /** Zeiger über einer Textstelle — zeigt an, dass sie sich anklicken lässt. */
-  const [ueberText, setUeberText] = useState<'text' | 'breite' | null>(null);
+  /**
+   * Textstelle unter dem Zeiger. Sie bekommt als einzige einen Umriss — ein
+   * dauerhafter Kasten um jede Stelle wäre ein Gitter über dem Blatt.
+   */
+  const [ueber, setUeber] = useState<{ index: number; art: 'text' | 'breite' } | null>(null);
 
   /** Blattbreite in PDF-Punkten — für Treffer und Umbrüche ohne eigene Breite. */
   const blattBreite = breite / skala;
@@ -211,6 +214,7 @@ export function PdfZeichnen({
   // Seitenwechsel: einen offenen Editor nicht auf die neue Seite schleppen.
   useEffect(() => {
     setEditor(null);
+    setUeber(null);
   }, [seite]);
 
   // Eingabefeld mitwachsen lassen, damit auch drei Zeilen sichtbar sind.
@@ -224,6 +228,7 @@ export function PdfZeichnen({
   // Werkzeugwechsel beendet die Bearbeitung; der Text bleibt dabei stehen.
   useEffect(() => {
     abschliessen();
+    setUeber(null);
     // Nur beim Wechsel des Werkzeugs — `abschliessen` arbeitet mit dem Stand dieses Aufrufs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [werkzeug]);
@@ -301,17 +306,16 @@ export function PdfZeichnen({
 
     ctx.globalAlpha = 1;
     /*
-     * Um Textstellen liegt ein dünner Kasten ohne Füllung: er zeigt, dass sich
-     * der Text anfassen, verschieben und in der Breite ziehen lässt. Im PDF
-     * (Export) taucht er nicht auf — dort steht nur der Text.
+     * Umriss nur an der Stelle, über der der Zeiger steht: er zeigt, dass sich
+     * der Text anfassen, verschieben und an der Kante in der Breite ziehen
+     * lässt. Im PDF (Export) taucht er nicht auf — dort steht nur der Text.
      */
     eigene.texte.forEach((t, index) => {
-      const { breite: b, hoehe: h } = textMasse(t, blattBreite);
+      const { breite: b, hoehe: h, zeilen } = textMasse(t, blattBreite);
       const x = t.x * skala;
       const y = t.y * skala;
 
       if (index !== editorIndex) {
-        const { zeilen } = textMasse(t, blattBreite);
         ctx.fillStyle = t.farbe;
         ctx.font = schrift(t.groesse * skala);
         ctx.textBaseline = 'top';
@@ -320,9 +324,9 @@ export function PdfZeichnen({
         });
       }
 
-      if (!darfBearbeiten) return;
+      if (!darfBearbeiten || editorIndex === index || ueber?.index !== index) return;
       ctx.save();
-      ctx.globalAlpha = 0.4;
+      ctx.globalAlpha = 0.5;
       ctx.strokeStyle = t.farbe;
       ctx.lineWidth = 1;
       if (werkzeug === 'radierer') {
@@ -332,7 +336,7 @@ export function PdfZeichnen({
       ctx.strokeRect(x - 2, y - 2, b * skala + 4, h * skala + 4);
       ctx.restore();
     });
-  }, [eigene, breite, hoehe, skala, seite, werkzeug, editorIndex, blattBreite, darfBearbeiten]);
+  }, [eigene, breite, hoehe, skala, seite, werkzeug, editorIndex, blattBreite, darfBearbeiten, ueber]);
 
   /** Mausposition in PDF-Punkten (Ursprung oben links). */
   function punktAus(e: React.PointerEvent<HTMLCanvasElement>): Punkt {
@@ -492,8 +496,28 @@ export function PdfZeichnen({
     const treffer = textUnter(p);
 
     if (werkzeug === 'text') {
-      // Anklicken heißt ändern, nicht eine zweite Stelle darüber legen.
-      oeffneEditor(p, treffer);
+      /*
+       * Text schreibt und räumt auf: Ein Tipp auf eine bestehende Stelle ändert
+       * sie (keine zweite Stelle darüber), Ziehen verschiebt sie, Ziehen an der
+       * rechten Kante ändert die Breite. Freie Fläche legt eine neue an.
+       */
+      if (treffer === null) {
+        oeffneEditor(p, null);
+        return;
+      }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const t = eigene.texte[treffer];
+      const art = amRand(p, treffer) ? 'breite' : 'ziehen';
+      zug.current = {
+        art,
+        start: p,
+        x0: t.x,
+        y0: t.y,
+        b0: textMasse(t, blattBreite).breite,
+        index: treffer,
+        bewegt: false,
+      };
+      setUeber({ index: treffer, art: art === 'breite' ? 'breite' : 'text' });
       return;
     }
 
@@ -565,8 +589,11 @@ export function PdfZeichnen({
 
     if (!zeichnet.current && (werkzeug === 'text' || werkzeug === 'auswahl')) {
       const index = textUnter(p);
-      const hinweis = index === null ? null : amRand(p, index) ? 'breite' : 'text';
-      setUeberText((alt) => (alt === hinweis ? alt : hinweis));
+      const art = index === null ? null : amRand(p, index) ? 'breite' : 'text';
+      setUeber((alt) => {
+        if (index === null) return alt === null ? alt : null;
+        return alt && alt.index === index && alt.art === art ? alt : { index, art: art as 'text' | 'breite' };
+      });
     }
 
     if (!zeichnet.current || strichIndex.current === null) return;
@@ -587,7 +614,8 @@ export function PdfZeichnen({
     if (zug.current) {
       const z = zug.current;
       zug.current = null;
-      if (!z.bewegt && z.art === 'ziehen') oeffneEditor({ x: z.x0, y: z.y0 }, z.index);
+      // Ein Tipp ohne Weg öffnet den Text — auch direkt an der Kante.
+      if (!z.bewegt) oeffneEditor({ x: z.x0, y: z.y0 }, z.index);
       return;
     }
     zeichnet.current = false;
@@ -596,15 +624,15 @@ export function PdfZeichnen({
   }
 
   const zeiger =
-    werkzeug === 'text'
-      ? 'text'
-      : werkzeug === 'stift' || werkzeug === 'marker'
-        ? 'crosshair'
-        : werkzeug === 'radierer'
-          ? 'cell'
-          : ueberText === 'breite'
-            ? 'ew-resize'
-            : ueberText === 'text'
+    werkzeug === 'stift' || werkzeug === 'marker'
+      ? 'crosshair'
+      : werkzeug === 'radierer'
+        ? 'cell'
+        : ueber?.art === 'breite'
+          ? 'ew-resize'
+          : ueber?.art === 'text'
+            ? 'move'
+            : werkzeug === 'text'
               ? 'text'
               : 'default';
 
@@ -626,6 +654,7 @@ export function PdfZeichnen({
         onPointerMove={bewegen}
         onPointerUp={hoch}
         onPointerCancel={hoch}
+        onPointerLeave={() => setUeber(null)}
       />
 
       {editor && (
@@ -635,10 +664,6 @@ export function PdfZeichnen({
             left: editor.x * skala,
             top: editor.y * skala,
             maxWidth: Math.max(40, editor.maxBreite * skala),
-            // Nur eine dünne Linie, kein Hintergrund: auf dem Blatt steht der
-            // Text, nicht eine weiße Fläche.
-            outline: `1px dashed ${editor.farbe}80`,
-            outlineOffset: '2px',
           }}
         >
           <textarea

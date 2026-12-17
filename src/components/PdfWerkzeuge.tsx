@@ -43,8 +43,8 @@ export type LeistenProps = {
 };
 
 const WERKZEUGE: Array<{ id: Werkzeug; name: string; titel: string; Icon: typeof Pen }> = [
-  { id: 'auswahl', name: 'Auswahl', titel: 'Textstelle anklicken, um sie zu ändern oder zu verschieben', Icon: MousePointer2 },
-  { id: 'text', name: 'Text', titel: 'Ins Blatt schreiben (Tab: Text einsetzen)', Icon: Type },
+  { id: 'auswahl', name: 'Auswahl', titel: 'Textstelle antippen zum Ändern, ziehen zum Verschieben, an der Kante für die Breite', Icon: MousePointer2 },
+  { id: 'text', name: 'Text', titel: 'Ins Blatt schreiben; bestehenden Text antippen zum Ändern, ziehen zum Verschieben', Icon: Type },
   { id: 'stift', name: 'Stift', titel: 'Freihand zeichnen', Icon: Pen },
   { id: 'marker', name: 'Marker', titel: 'Text hervorheben', Icon: Highlighter },
   { id: 'radierer', name: 'Radierer', titel: 'Striche und Texte antippen und entfernen', Icon: Eraser },
