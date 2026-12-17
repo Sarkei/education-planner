@@ -27,9 +27,15 @@ Word-, Excel- und PowerPoint-Dateien direkt im Browser und hält Versionen fest.
 - **Office-Editor**: `.docx/.doc/.odt/.rtf/.txt`, `.xlsx/.xls/.ods/.csv`, `.pptx/.ppt/.odp` öffnen in
   ONLYOFFICE Docs. Neue Dateien lassen sich anlegen: Word, Excel, **Präsentation**, ODT, ODS, ODP,
   Notiz, Text, CSV, HTML — die Office-Formate mit gültiger Vorlage, damit der Editor sie direkt öffnet.
-- **Zwei Ansichten**: Liste (mit Hover-Aktionen) oder Galerie mit Bildvorschauen (Umschalter in der
-  Kopfzeile, Wahl wird gemerkt).
-- **Vorschau ohne Office**: PDF (Browser-Viewer), Bilder (png/jpg/gif/webp/svg/bmp/tiff/avif),
+- **PDF-Bearbeitung in der App**: pdf.js zeichnet die Seite auf eine Leinwand; darüber liegen Stift,
+  Marker, Text (9/12/16/22 pt), Radierer, Rückgängig/Wiederholen und „Seite leeren". Die Anmerkungen
+  liegen als eigene Ebene beim Server (Tabelle `pdf_anmerkungen`), nicht im Dokument — dadurch
+  bleiben sie änderbar, und ein zweiter Nutzer sieht sie ohne Neuladen (alle 2,5 s, Zusammenführen
+  je Seite). Auf Wunsch gibt es eine Kopie mit eingebrannten Anmerkungen.
+- **draw.io** für `.drawio`/`.dio`: Zeichnungseditor als iframe (`DRAWIO_URL`), gesichert über
+  denselben Textweg wie `.md`.
+- **Reiter und Splitscreen**: geöffnete Dokumente als Reiter, ab 1024 px zwei Seiten nebeneinander.
+- **Vorschau ohne Office**: PDF, Bilder (png/jpg/gif/webp/svg/bmp/tiff/avif),
   Audio (mp3/wav/ogg/m4a/flac/aac), Video (mp4/webm/mov/m4v/mkv); Text- und Code-Dateien (txt, md,
   csv, json, xml, html, css, js, ts, yml, ini, sh, sql, tex, log …) im Editor mit Strg+S.
 - **Automatisches Speichern**: der Dokumentenserver meldet jede Änderung per Callback; der Server
@@ -41,8 +47,16 @@ Word-, Excel- und PowerPoint-Dateien direkt im Browser und hält Versionen fest.
 - **Volltextsuche** über Dateinamen und Inhalte von Word (docx), Excel (xlsx), PowerPoint (pptx),
   OpenDocument, PDF und Textdateien. Der Text wird beim Hochladen und nach jedem Speichern im Editor
   extrahiert und als `tsvector` (deutsche Wortstämme) indiziert; Treffer erscheinen mit Textausschnitt.
-- **Vorschau** für PDF (Browser-Viewer) und Bilder direkt in der App.
 - **Download** einzeln oder als ZIP für ganze Ordner.
+- **Kalender** mit Monatsraster und Wochenplan, WebUntis-Stundenplan und Prüfungen je Nutzer,
+  iCal-Abo (`/ical/<token>`) für Google Kalender, Berichtsheft mit Wochenliste und Druckblatt.
+- **Noten** je Schuljahr (Noten 1–6 oder Punkte 0–15), Fächer mit mehreren Lehrkräften,
+  Prüfungstypen mit Gewichtung, Schnitt je Fach und Jahr.
+- **Sammelablage** für noch nicht einsortierte Dateien, per „Einpflegen" in den Baum übernehmbar.
+- **Chat** (direkt und Gruppe) und ein KI-Assistent rechts, der Baum, Sammelablage und das offene
+  Dokument liest und in Text, Tabellen und PDF schreibt.
+- **Sync-Ordner des NAS** (`/data/sync`, nur für das Konto aus `NAS_USER`): ansehen, bearbeiten,
+  hochladen, verschieben — die Dateien sind das Original, kein Abgleich in die App-Ablage.
 - Nutzerverwaltung (erster Account wird Administrator), Passwort ändern, Passwort-Reset-Link.
 
 ## Technik
