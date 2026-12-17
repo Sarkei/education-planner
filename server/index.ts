@@ -13,6 +13,7 @@ import { assistentRouter } from './assistent-route';
 import { officeRouter } from './onlyoffice';
 import { searchRouter } from './search';
 import { annotateRouter } from './annotate';
+import { annotateNasRouter } from './annotate-nas';
 import { startIndexer } from './indexer';
 import { ensureDirs } from './storage';
 import { pushRouter, sendePushAnNutzer } from './push-route';
@@ -87,7 +88,12 @@ app.use('/api/untis', untisRouter);
 app.use('/api/noten', notenRouter);
 app.use('/api/chat', chatRouter);
 app.use('/api/diagramm', diagrammRouter);
-/* Sync-Ordner des NAS-Administrators, nur für das eine Konto. */
+/*
+ * Sync-Ordner des NAS-Administrators, nur für das eine Konto. Die Anmerkungen
+ * zu PDFs liegen davor, damit `/api/nas/annotate` nicht am Riegel des Ordners
+ * hängen bleibt: beide Routen tragen denselben Zugriffsschutz selbst.
+ */
+app.use('/api/nas', annotateNasRouter);
 app.use('/api/nas', nasRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/assistent', assistentRouter);

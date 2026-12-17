@@ -12,9 +12,10 @@ import { PdfViewer } from './PdfViewer';
  * Text bekommt denselben Editor wie der übrige Planner und sichert von selbst;
  * PDF, Bild, Ton und Video eine Vorschau; alles andere lässt sich herunterladen.
  *
- * Anmerkungen (wie im PDF des eigenen Speichers) gibt es hier nicht: die
- * Anmerkungsebene hängt an einer Kennung der Ablage, und im Sync soll die
- * Originaldatei unverändert bleiben.
+ * PDFs sind hier genauso bearbeitbar wie in der Ablage: Text, Stift und Marker
+ * liegen als eigene Ebene beim Server, am Pfad statt an einer Knoten-Kennung.
+ * Die Originaldatei bleibt Byte für Byte unverändert — wichtig, weil Syncthing
+ * jede Änderung sofort an alle Geräte verteilt.
  */
 
 /** Ab dieser Größe keine Vorschau laden — der Browser würde daran ersticken. */
@@ -228,7 +229,7 @@ export function SyncDatei({ pfad, angabe = null, onClose }: {
             )
           ) : (
             <span className="hidden sm:inline">
-              {art === 'pdf' ? 'PDF-Ansicht' : art === 'bild' ? 'Bild' : art === 'audio' ? 'Audio' : art === 'video' ? 'Video' : 'Vorschau'}
+              {art === 'pdf' ? 'PDF · Anmerkungen sichern von selbst' : art === 'bild' ? 'Bild' : art === 'audio' ? 'Audio' : art === 'video' ? 'Video' : 'Vorschau'}
             </span>
           )}
           <button
@@ -264,7 +265,7 @@ export function SyncDatei({ pfad, angabe = null, onClose }: {
         </div>
       ) : zustand === 'bereit' && url ? (
         art === 'pdf' ? (
-          <PdfViewer url={url} name={name} />
+          <PdfViewer url={url} name={name} syncPfad={pfad} darfBearbeiten />
         ) : art === 'bild' ? (
           <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[var(--bg-soft)] p-6">
             <img src={url} alt={name} className="max-h-full max-w-full rounded-xl" />

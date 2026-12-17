@@ -56,7 +56,8 @@ const seiteSchema = z.object({
   texte: z.array(textSchema).default([]),
 });
 
-const schema = z.object({
+/** Form einer Sicherung — auch die Sync-Dateien schicken denselben Aufbau. */
+export const anmerkungenSchema = z.object({
   seiten: z.array(seiteSchema).min(0).max(500),
   /**
    * Stand, den der Browser zuletzt vom Server gesehen hat. Fehlt er, gilt der
@@ -208,7 +209,7 @@ annotateRouter.put('/:id/annotate', requireAuth, async (req: AuthRequest, res) =
     fail(res, 403, 'forbidden', 'Keine Schreibrechte.');
     return;
   }
-  const eingabe = schema.safeParse(req.body ?? {});
+  const eingabe = anmerkungenSchema.safeParse(req.body ?? {});
   if (!eingabe.success) {
     fail(res, 400, 'invalid-input', eingabe.error.issues[0].message);
     return;
@@ -292,6 +293,83 @@ annotateRouter.put('/:id/annotate', requireAuth, async (req: AuthRequest, res) =
 });
 
 /**
+ * Anmerkungen in eine Kopie des PDFs brennen (nicht in die Datei selbst).
+ *
+ * Gemeinsam genutzt von der Ablage und dem Sync-Ordner: beide haben denselben
+ * Aufbau der Zeichenebene, nur der Ort der Anmerkungen unterscheidet sich.
+ */
+export async function brenneEin(
+  roh: Buffer,
+  rows: Array<{ seite: number; daten: SeiteDaten }>,
+): Promise<Buffer> {
+  const doc = await PDFDocument.load(roh, { ignoreEncryption: true });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const seiten = doc.getPages();
+
+  for (const auftrag of rows) {
+    const blatt = seiten[auftrag.seite - 1];
+    if (!blatt) continue;
+    const { width, height } = blatt.getSize();
+    const daten = auftrag.daten;
+
+    for (const strich of daten.striche ?? []) {
+      for (let i = 1; i < strich.punkte.length; i++) {
+        const von = strich.punkte[i - 1];
+        const bis = strich.punkte[i];
+        /*
+         * Browser rechnet von oben, PDF von unten: y umdrehen. Ein einzelner
+         * Punkt (Tipp ohne Bewegung) wird als Kreis gezeichnet, sonst
+         * verschwindet er spurlos.
+         */
+        blatt.drawLine({
+          start: {
+            x: Math.min(Math.max(von.x, 0), width),
+            y: Math.min(Math.max(height - von.y, 0), height),
+          },
+          end: {
+            x: Math.min(Math.max(bis.x, 0), width),
+            y: Math.min(Math.max(height - bis.y, 0), height),
+          },
+          thickness: strich.staerke,
+          color: farbe(strich.farbe),
+          opacity: strich.art === 'marker' ? 0.35 : 1,
+          lineCap: strich.art === 'marker' ? 0 : 1,
+        });
+      }
+      if (strich.punkte.length === 1) {
+        const p = strich.punkte[0];
+        blatt.drawCircle({
+          x: Math.min(Math.max(p.x, 0), width),
+          y: Math.min(Math.max(height - p.y, 0), height),
+          size: strich.staerke / 2,
+          color: farbe(strich.farbe),
+          opacity: strich.art === 'marker' ? 0.35 : 1,
+        });
+      }
+    }
+
+    for (const t of daten.texte ?? []) {
+      const links = Math.min(Math.max(t.x, 0), width);
+      const platz = Math.max(20, Math.min(t.breite ?? width - links - 4, width - links - 4));
+      for (const [i, zeile] of umbruch(font, t.text, t.groesse, platz).entries()) {
+        if (!zeile.trim()) continue;
+        const oben = t.y + i * t.groesse * ZEILENHOEHE;
+        blatt.drawText(kuerze(font, zeile, t.groesse, platz), {
+          x: links,
+          // drawText setzt die Grundlinie — die Eingabe meint die Oberkante.
+          y: Math.min(Math.max(height - oben - t.groesse * 0.9, 0), height),
+          size: t.groesse,
+          font,
+          color: farbe(t.farbe),
+        });
+      }
+    }
+  }
+
+  return Buffer.from(await doc.save());
+}
+
+/**
  * Fassung mit eingebrannten Anmerkungen zum Herunterladen.
  *
  * Die Datei im Speicher bleibt unberührt; gezeichnet wird in eine Kopie im
@@ -321,72 +399,7 @@ annotateRouter.get('/:id/annotate/pdf', requireAuth, async (req: AuthRequest, re
   }
 
   try {
-    const doc = await PDFDocument.load(fs.readFileSync(pfad), { ignoreEncryption: true });
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    const seiten = doc.getPages();
-
-    for (const auftrag of rows) {
-      const blatt = seiten[auftrag.seite - 1];
-      if (!blatt) continue;
-      const { width, height } = blatt.getSize();
-      const daten = auftrag.daten;
-
-      for (const strich of daten.striche ?? []) {
-        for (let i = 1; i < strich.punkte.length; i++) {
-          const von = strich.punkte[i - 1];
-          const bis = strich.punkte[i];
-          /*
-           * Browser rechnet von oben, PDF von unten: y umdrehen. Ein einzelner
-           * Punkt (Tipp ohne Bewegung) wird als Kreis gezeichnet, sonst
-           * verschwindet er spurlos.
-           */
-          blatt.drawLine({
-            start: {
-              x: Math.min(Math.max(von.x, 0), width),
-              y: Math.min(Math.max(height - von.y, 0), height),
-            },
-            end: {
-              x: Math.min(Math.max(bis.x, 0), width),
-              y: Math.min(Math.max(height - bis.y, 0), height),
-            },
-            thickness: strich.staerke,
-            color: farbe(strich.farbe),
-            opacity: strich.art === 'marker' ? 0.35 : 1,
-            lineCap: strich.art === 'marker' ? 0 : 1,
-          });
-        }
-        if (strich.punkte.length === 1) {
-          const p = strich.punkte[0];
-          blatt.drawCircle({
-            x: Math.min(Math.max(p.x, 0), width),
-            y: Math.min(Math.max(height - p.y, 0), height),
-            size: strich.staerke / 2,
-            color: farbe(strich.farbe),
-            opacity: strich.art === 'marker' ? 0.35 : 1,
-          });
-        }
-      }
-
-      for (const t of daten.texte ?? []) {
-        const links = Math.min(Math.max(t.x, 0), width);
-        const platz = Math.max(20, Math.min(t.breite ?? width - links - 4, width - links - 4));
-        for (const [i, zeile] of umbruch(font, t.text, t.groesse, platz).entries()) {
-          if (!zeile.trim()) continue;
-          const oben = t.y + i * t.groesse * ZEILENHOEHE;
-          blatt.drawText(kuerze(font, zeile, t.groesse, platz), {
-            x: links,
-            // drawText setzt die Grundlinie — die Eingabe meint die Oberkante.
-            y: Math.min(Math.max(height - oben - t.groesse * 0.9, 0), height),
-            size: t.groesse,
-            font,
-            color: farbe(t.farbe),
-          });
-        }
-      }
-    }
-
-    const bytes = await doc.save();
-    res.send(Buffer.from(bytes));
+    res.send(await brenneEin(fs.readFileSync(pfad), rows));
   } catch (e) {
     fail(res, 500, 'fehler', e instanceof Error ? e.message : 'PDF konnte nicht erzeugt werden.');
   }

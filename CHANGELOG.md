@@ -6,6 +6,25 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.5.3] — 17.12.2026
+
+### Behoben
+- **PDFs im Sync-Ordner ließen sich nicht mehr bearbeiten.** Seit 3.5.2 öffnete
+  jede Sync-Datei über `SyncDatei`, das den Betrachter ohne Kennung und ohne
+  Werkzeugleiste einband; da die Dateien-Seite seit 3.4.2 nur den Sync-Ordner
+  zeigt, war damit jedes PDF reine Ansicht. Jetzt hängt die Anmerkungsebene auch
+  für Sync-Dateien am Server — am Pfad statt an einer Knoten-Kennung
+  (`pdf_anmerkungen_nas`, `GET/PUT /api/nas/annotate`, `…/annotate/stand`,
+  `…/annotate/pdf`, neues Modul `server/annotate-nas.ts`). Text, Stift und
+  Marker sichern von selbst, bleiben nach dem Neuladen bearbeitbar, und die
+  Originaldatei bleibt Byte für Byte unverändert — wichtig, weil Syncthing jede
+  Änderung sofort auf alle Geräte verteilt.
+- Verschieben und Umbenennen im Sync nimmt die Anmerkungen mit, Löschen räumt
+  sie ab.
+- Das gemeinsame Einbrennen der Anmerkungen in eine Kopie liegt jetzt einmal in
+  `brenneEin` (`server/annotate.ts`) und wird von Ablage und Sync genutzt; die
+  Route der Ablage ist dabei unverändert.
+
 ## [3.5.2] — 17.12.2026
 
 ### Behoben

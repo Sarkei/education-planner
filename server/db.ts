@@ -234,5 +234,20 @@ export async function initDb(): Promise<void> {
       updated_at timestamptz not null default now(),
       primary key (node_id, seite)
     );
+
+    /*
+     * Dasselbe für Dateien im Sync-Ordner: die liegen auf dem NAS, nicht in der
+     * Ablage, haben also keine Knoten-Kennung. Der Schlüssel ist der Pfad
+     * innerhalb des Sync-Ordners — die Originaldatei bleibt unverändert,
+     * Anmerkungen liegen daneben in der Datenbank.
+     */
+    create table if not exists pdf_anmerkungen_nas (
+      pfad text not null,
+      seite integer not null,
+      daten jsonb not null,
+      updated_by integer references users(id) on delete set null,
+      updated_at timestamptz not null default now(),
+      primary key (pfad, seite)
+    );
   `);
 }

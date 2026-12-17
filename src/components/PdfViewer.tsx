@@ -93,15 +93,35 @@ export function PdfViewer({
   url,
   name,
   nodeId,
+  syncPfad,
   darfBearbeiten = false,
 }: {
   url: string;
   name: string;
-  /** Kennung des Dokuments — daran hängen die Anmerkungen. */
+  /** Kennung des Dokuments in der Ablage — daran hängen die Anmerkungen. */
   nodeId?: string;
+  /**
+   * Pfad im Sync-Ordner. Dort gibt es keine Knoten-Kennung, die Anmerkungen
+   * hängen am Pfad (`/api/nas/annotate`). Genau eines von beiden wird gesetzt.
+   */
+  syncPfad?: string;
   /** Nur mit Schreibrecht erscheint die Werkzeugleiste. */
   darfBearbeiten?: boolean;
 }) {
+  /**
+   * Wo die Zeichenebene liegt und unter welchem Schlüssel sie hier geführt
+   * wird. Die Ablage spricht über den Knoten, der Sync-Ordner über den Pfad;
+   * alles andere im Betrachter ist für beide gleich. Der Zusatz (`/stand`,
+   * `/pdf`) muss vor die Abfrage — deshalb eine Funktion statt Textverkettung.
+   */
+  const notizUrl = (zusatz = '') =>
+    nodeId
+      ? `/nodes/${nodeId}/annotate${zusatz}`
+      : syncPfad
+        ? `/nas/annotate${zusatz}?pfad=${encodeURIComponent(syncPfad)}`
+        : null;
+  const kennung = nodeId ? `ablage:${nodeId}` : syncPfad ? `sync:${syncPfad}` : null;
+  const adressen = { annotate: notizUrl(), stand: notizUrl('/stand'), pdf: notizUrl('/pdf') };
   const [dok, setDok] = useState<PdfDokument | null>(null);
   const [seite, setSeite] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -143,9 +163,11 @@ export function PdfViewer({
   /** Beginn der laufenden Änderungsserie — damit Dauerzeichnen nicht ewig wartet. */
   const serieStart = useRef(0);
   const sicherTimer = useRef<number | null>(null);
-  /** Aktuelle Kennung für das Sichern aus Timer- und Aufräumfunktionen. */
-  const idStand = useRef(nodeId);
-  idStand.current = nodeId;
+  /** Aktuelle Kennung und Adressen für das Sichern aus Timer- und Aufräumfunktionen. */
+  const idStand = useRef(kennung);
+  idStand.current = kennung;
+  const urlStand = useRef(adressen);
+  urlStand.current = adressen;
   /**
    * Zusammenarbeit mehrerer Nutzer: `letzterStand` ist der Zeitstempel, den der
    * Server zuletzt gemeldet hat (Grundlage der Konflikterkennung), `eigeneSeiten`
@@ -161,13 +183,14 @@ export function PdfViewer({
    * selbst bleibt unverändert.
    */
   useEffect(() => {
-    if (!nodeId) return;
+    const adresse = urlStand.current.annotate;
+    if (!adresse) return;
     let abgebrochen = false;
     setZustand('gespeichert');
     void (async () => {
       try {
         const daten = await api<{ seiten: Record<string, SeitenAnmerkungen>; gespeichert?: string | null }>(
-          `/nodes/${nodeId}/annotate`,
+          adresse,
         );
         if (abgebrochen) return;
         const geladen: Record<number, SeitenAnmerkungen> = {};
@@ -192,19 +215,19 @@ export function PdfViewer({
     return () => {
       abgebrochen = true;
     };
-  }, [nodeId]);
+  }, [kennung]);
 
   /** Anmerkungen sichern: der Stand ersetzt beim Server alles zu diesem Dokument. */
   const sichere = useCallback(async () => {
-    const id = idStand.current;
-    if (!id || !ungesichert.current) return;
+    const adresse = urlStand.current.annotate;
+    if (!adresse || !ungesichert.current) return;
     const seiten = Object.entries(anmerkungenStand.current)
       .map(([nr, a]) => ({ seite: Number(nr), striche: a.striche, texte: a.texte }))
       .filter((s) => s.striche.length || s.texte.length);
     ungesichert.current = false;
     setZustand('speichert');
     try {
-      const antwort = await api<{ gespeichert?: string | null }>(`/nodes/${id}/annotate`, {
+      const antwort = await api<{ gespeichert?: string | null }>(adresse, {
         method: 'PUT',
         body: { seiten, stand: letzterStand.current },
       });
@@ -218,7 +241,7 @@ export function PdfViewer({
       const status = (e as { status?: number }).status;
       if (status === 409) {
         // Ein anderer Nutzer hat inzwischen gezeichnet: zusammenführen, dann erneut.
-        await holeFremdenStand(id);
+        await holeFremdenStand();
         setZustand('offen');
         if (sicherTimer.current) window.clearTimeout(sicherTimer.current);
         sicherTimer.current = window.setTimeout(() => void sichere(), 400);
@@ -246,14 +269,14 @@ export function PdfViewer({
   // Beim Verlassen der Seite noch sichern — ohne Rückmeldung, aber ohne Verlust.
   useEffect(() => {
     function beimVerlassen() {
-      const id = idStand.current;
-      if (!id || !ungesichert.current) return;
+      const adresse = urlStand.current.annotate;
+      if (!adresse || !ungesichert.current) return;
       const token = getToken();
       if (!token) return;
       const seiten = Object.entries(anmerkungenStand.current)
         .map(([nr, a]) => ({ seite: Number(nr), striche: a.striche, texte: a.texte }))
         .filter((s) => s.striche.length || s.texte.length);
-      void fetch(`/api/nodes/${id}/annotate`, {
+      void fetch(`/api${adresse}`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ seiten }),
@@ -277,10 +300,12 @@ export function PdfViewer({
    * wurden, bleiben stehen (auch bewusst geleerte), alles andere kommt vom
    * Server.
    */
-  async function holeFremdenStand(id: string): Promise<void> {
+  async function holeFremdenStand(): Promise<void> {
+    const adresse = urlStand.current.annotate;
+    if (!adresse) return;
     try {
       const daten = await api<{ seiten: Record<string, SeitenAnmerkungen>; gespeichert?: string | null }>(
-        `/nodes/${id}/annotate`,
+        adresse,
       );
       const zusammen: Record<number, SeitenAnmerkungen> = {};
       for (const [nr, wert] of Object.entries(daten.seiten ?? {})) {
@@ -306,17 +331,18 @@ export function PdfViewer({
    * Nutzer die Beiträge des ersten erst nach dem Neuladen.
    */
   useEffect(() => {
-    if (!nodeId || !darfBearbeiten) return;
+    const adresse = urlStand.current.stand;
+    if (!adresse || !darfBearbeiten) return;
     let abgebrochen = false;
     const takt = window.setInterval(() => {
       if (abgebrochen || document.hidden) return;
       void (async () => {
         try {
           const stand = await api<{ stand: string | null; von: string | null }>(
-            `/nodes/${nodeId}/annotate/stand`,
+            adresse,
           );
           if (abgebrochen || !stand.stand || stand.stand === letzterStand.current) return;
-          await holeFremdenStand(String(nodeId));
+          await holeFremdenStand();
           if (!abgebrochen) setMitleser(stand.von ? `${stand.von} hat mitgezeichnet` : 'Stand zusammengeführt');
         } catch {
           /* nächster Takt */
@@ -328,7 +354,7 @@ export function PdfViewer({
       window.clearInterval(takt);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodeId, darfBearbeiten]);
+  }, [kennung, darfBearbeiten]);
 
   // Dokument laden (die Bytes kommen über den Token-Link)
   useEffect(() => {
@@ -557,7 +583,8 @@ export function PdfViewer({
    * das Dokument im Speicher bleibt unberührt.
    */
   async function exportiere() {
-    if (!nodeId) return;
+    const adresse = urlStand.current.pdf;
+    if (!adresse) return;
     // Erst sichern, damit der Export den eben gezeichneten Stand enthält.
     if (ungesichert.current) {
       if (sicherTimer.current) window.clearTimeout(sicherTimer.current);
@@ -568,7 +595,7 @@ export function PdfViewer({
       }
     }
     const token = getToken();
-    const antwort = await fetch(`/api/nodes/${nodeId}/annotate/pdf`, {
+    const antwort = await fetch(`/api${adresse}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!antwort.ok) {
@@ -726,7 +753,7 @@ export function PdfViewer({
           >
             <Download className="h-3.5 w-3.5" />
           </a>
-          {darfBearbeiten && nodeId && (
+          {darfBearbeiten && adressen.annotate && (
             <button
               className="btn btn-ghost !px-2 !py-1"
               onClick={() => void exportiere()}

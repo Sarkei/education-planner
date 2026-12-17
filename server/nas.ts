@@ -1,4 +1,4 @@
-import express, { Router, type Request, type Response } from 'express';
+import express, { Router, type Request, type RequestHandler, type Response } from 'express';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -73,7 +73,7 @@ class NasFehler extends Error {
 }
 
 /** Relativen Pfad entschärfen: keine absoluten Pfade, kein Ausbruch über `..`. */
-function sauber(pfadRaw: unknown): string {
+export function sauber(pfadRaw: unknown): string {
   const roh = String(pfadRaw ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
   const teile = roh.split('/').filter((teil) => teil && teil !== '.');
   if (teile.some((teil) => teil === '..')) throw new NasFehler(400, 'Pfad außerhalb des Sync-Ordners.');
@@ -85,7 +85,7 @@ function sauber(pfadRaw: unknown): string {
  * nächsten existierenden Elternordners — sonst könnte ein Symlink aus dem
  * Ordner heraus auf beliebige Dateien des NAS zeigen.
  */
-async function aufloesen(rel: string): Promise<string> {
+export async function aufloesen(rel: string): Promise<string> {
   const ziel = path.resolve(NAS_ROOT, rel);
   if (ziel !== NAS_ROOT && !ziel.startsWith(NAS_ROOT + path.sep)) {
     throw new NasFehler(400, 'Pfad außerhalb des Sync-Ordners.');
@@ -161,7 +161,7 @@ export const nasRouter = sicher(Router());
  * Ohne diese Umsetzung landete jeder Fall im Sammel-500 von `sicher` und der
  * Browser zeigte „Unerwarteter Fehler" statt des Grundes.
  */
-function mache(handler: (req: Request, res: Response) => Promise<void>) {
+export function mache(handler: (req: Request, res: Response) => Promise<void>) {
   return async (req: Request, res: Response): Promise<void> => {
     try {
       await handler(req, res);
@@ -179,8 +179,11 @@ function mache(handler: (req: Request, res: Response) => Promise<void>) {
   };
 }
 
-/** Eine Sitzung, ein Konto: alles darunter gilt nur für NAS_USER. */
-nasRouter.use(requireAuth, async (req: AuthRequest, res, next) => {
+/**
+ * Eine Sitzung, ein Konto: alles darunter gilt nur für NAS_USER.
+ * Auch die Anmerkungen zu PDFs (`annotate-nas.ts`) hängen an diesem Riegel.
+ */
+export const nasZugang: RequestHandler = async (req: AuthRequest, res, next) => {
   try {
     const { rows } = await pool.query<{ email: string }>('SELECT email FROM users WHERE id = $1', [req.userId]);
     if (!nasErlaubt(rows[0]?.email)) {
@@ -195,7 +198,9 @@ nasRouter.use(requireAuth, async (req: AuthRequest, res, next) => {
   } catch (e) {
     next(e);
   }
-});
+};
+
+nasRouter.use(requireAuth, nasZugang);
 
 nasRouter.get('/status', mache(async (_req, res) => {
   res.json({ aktiv: true, name: 'Sync-Ordner' });
@@ -335,6 +340,16 @@ nasRouter.post('/verschieben', mache(async (req, res) => {
   await fsp.mkdir(path.dirname(ziel), { recursive: true });
   await fsp.rename(quelle, ziel);
   await besitzerSetzen(ziel, fs.statSync(ziel).isDirectory());
+  /*
+   * Die Anmerkungen hängen am Pfad. Ohne diesen Umzug wären sie nach dem
+   * Verschieben oder Umbenennen für die Datei verloren.
+   */
+  await pool.query(
+    `UPDATE pdf_anmerkungen_nas
+        SET pfad = $2 || substr(pfad, char_length($1) + 1)
+      WHERE pfad = $1 OR pfad LIKE $1 || '/%'`,
+    [von, nach],
+  );
   res.json({ von, nach });
 }));
 
@@ -349,6 +364,11 @@ nasRouter.delete('/datei', mache(async (req, res) => {
   const ablage = path.join(TRASH_ROOT, 'nas', tag, rel);
   await fsp.mkdir(path.dirname(ablage), { recursive: true });
   await verschiebeRobust(ziel, ablage);
+  // Anmerkungen zur gelöschten Datei und zu ihren Unterordnern gehen mit.
+  await pool.query(
+    "DELETE FROM pdf_anmerkungen_nas WHERE pfad = $1 OR pfad LIKE $1 || '/%'",
+    [rel],
+  );
   res.json({ ok: true, ablage: path.relative(TRASH_ROOT, ablage) });
 }));
 
