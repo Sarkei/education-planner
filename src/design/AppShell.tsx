@@ -61,12 +61,12 @@ export type AppShellProps = {
  * Der gespeicherte Wert wird zusätzlich in `index.html` vor dem ersten Bild gesetzt —
  * sonst blitzt beim Laden kurz das helle Design auf (Tim hat genau das zurückgemeldet).
  */
-export function useTheme(schluessel = 'design.theme') {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+export function useTheme(schluessel = 'eduplanner.theme') {
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
 
   useEffect(() => {
     const gespeichert = localStorage.getItem(schluessel);
-    const start = gespeichert === 'light' ? 'light' : 'dark';
+    const start = gespeichert === 'dark' ? 'dark' : 'light';
     setTheme(start);
     document.documentElement.setAttribute('data-theme', start);
   }, [schluessel]);

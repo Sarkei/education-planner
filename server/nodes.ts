@@ -6,7 +6,7 @@ import archiver from 'archiver';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { pool } from './db';
-import { canWrite, fail, loadNode, nodeAccess, requireAuth, type AuthRequest, type NodeRow } from './guards';
+import { SECRET, canWrite, fail, loadNode, nodeAccess, requireAuth, type AuthRequest, type NodeRow } from './guards';
 import { absolute, copyPath, ensureDirs, movePath, relative as relativePath, safeName, saveVersion, TRASH_ROOT, writeAtomic } from './storage';
 import { emptyFileFor, mimeFor } from './templates';
 import { indexNode } from './indexer';
@@ -444,7 +444,7 @@ nodesRouter.post('/:id/preview-token', requireAuth, async (req: AuthRequest, res
     fail(res, 404, 'not-found', 'Nicht gefunden.');
     return;
   }
-  const token = jwt.sign({ uid: req.userId, nid: access.node.id }, process.env.JWT_SECRET || 'dev-secret-change-me', {
+  const token = jwt.sign({ uid: req.userId, nid: access.node.id }, SECRET, {
     expiresIn: '2h',
   });
   res.json({ url: `/api/search/preview/${access.node.id}?t=${token}` });
@@ -457,7 +457,7 @@ nodesRouter.post('/preview-tokens', requireAuth, async (req: AuthRequest, res) =
   for (const id of ids.slice(0, 200)) {
     const access = await nodeAccess(id, req.userId!);
     if (!access || access.node.kind !== 'file') continue;
-    const token = jwt.sign({ uid: req.userId, nid: access.node.id }, process.env.JWT_SECRET || 'dev-secret-change-me', {
+    const token = jwt.sign({ uid: req.userId, nid: access.node.id }, SECRET, {
       expiresIn: '2h',
     });
     urls[access.node.id] = `/api/search/preview/${access.node.id}?t=${token}`;

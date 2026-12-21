@@ -2,7 +2,7 @@ import { Router } from 'express';
 import fs from 'node:fs';
 import { pool } from './db';
 import jwt from 'jsonwebtoken';
-import { fail, requireAuth, type AuthRequest, type NodeRow } from './guards';
+import { SECRET, fail, requireAuth, type AuthRequest, type NodeRow } from './guards';
 import { absolute } from './storage';
 import { indexPending } from './indexer';
 import { sicher } from './async-router';
@@ -128,7 +128,7 @@ searchRouter.get('/preview/:id', async (req: AuthRequest, res) => {
   let userId = Number(req.userId ?? 0);
   if (!userId) {
     try {
-      const payload = jwt.verify(String(req.query.t ?? ''), process.env.JWT_SECRET || 'dev-secret-change-me') as {
+      const payload = jwt.verify(String(req.query.t ?? ''), SECRET) as {
         uid: number;
         nid: string;
       };

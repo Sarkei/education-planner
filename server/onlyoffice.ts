@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireEnv } from "./env";
 import fs from 'node:fs';
 import path from 'node:path';
 import jwt from 'jsonwebtoken';
@@ -11,7 +12,7 @@ import { sicher } from './async-router';
 export const officeRouter = sicher(Router());
 
 const DS_PUBLIC_URL = (process.env.ONLYOFFICE_URL || 'https://office.nas-timgreen.com').replace(/\/+$/, '');
-const DS_SECRET = process.env.ONLYOFFICE_JWT_SECRET || '';
+const DS_SECRET = requireEnv('ONLYOFFICE_JWT_SECRET');
 const INTERNAL_BASE = (process.env.INTERNAL_BASE_URL || 'http://education-planner:3000').replace(/\/+$/, '');
 const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || 'https://education-planner.nas-timgreen.com').replace(/\/+$/, '');
 
@@ -28,7 +29,7 @@ export function documentTypeFor(name: string): 'word' | 'cell' | 'slide' | null 
 }
 
 function signLong(payload: Record<string, unknown>, days = 2): string {
-  return jwt.sign(payload, DS_SECRET || 'office-dev', { expiresIn: `${days}d` });
+  return jwt.sign(payload, DS_SECRET, { expiresIn: `${days}d` });
 }
 
 /** Editor-Konfiguration für eine Datei — wird vom Frontend an DocsAPI übergeben. */
@@ -108,7 +109,7 @@ officeRouter.post('/nodes/:id/config', requireAuth, async (req: AuthRequest, res
     document: config.document,
     documentType: config.documentType,
     editorConfig: config.editorConfig,
-  }, DS_SECRET || 'office-dev', { expiresIn: '2h' });
+  }, DS_SECRET, { expiresIn: '2h' });
 
   res.json({ documentServerUrl: DS_PUBLIC_URL, config });
 });
@@ -116,7 +117,7 @@ officeRouter.post('/nodes/:id/config', requireAuth, async (req: AuthRequest, res
 /** Datei-Abruf für den Dokumentenserver (Token statt Login). */
 officeRouter.get('/office/file/:id', async (req, res) => {
   try {
-    const payload = jwt.verify(String(req.query.t ?? ''), DS_SECRET || 'office-dev') as { nid: string; kind: string };
+    const payload = jwt.verify(String(req.query.t ?? ''), DS_SECRET) as { nid: string; kind: string };
     if (payload.kind !== 'file') throw new Error('falscher Token');
     const node = await loadNode(payload.nid);
     if (!node) throw new Error('Datei fehlt');
@@ -136,7 +137,7 @@ officeRouter.get('/office/file/:id', async (req, res) => {
 officeRouter.post('/office/callback/:id', async (req, res) => {
   const body = req.body as { status?: number; url?: string; key?: string; token?: string; users?: string[] };
   try {
-    const query = jwt.verify(String(req.query.t ?? ''), DS_SECRET || 'office-dev') as { nid: string; kind: string };
+    const query = jwt.verify(String(req.query.t ?? ''), DS_SECRET) as { nid: string; kind: string };
     if (query.kind !== 'callback' || query.nid !== req.params.id) throw new Error('falscher Token');
     if (DS_SECRET && body.token) {
       jwt.verify(body.token, DS_SECRET, { algorithms: ['HS256'] });
@@ -196,7 +197,7 @@ officeRouter.post('/office/:id/forcesave', requireAuth, async (req: AuthRequest,
     return;
   }
   const payload = { c: 'forcesave', key: rows[0].doc_key };
-  const token = jwt.sign(payload, DS_SECRET || 'office-dev', { expiresIn: '5m' });
+  const token = jwt.sign(payload, DS_SECRET, { expiresIn: '5m' });
   try {
     const response = await fetch(`${DS_PUBLIC_URL}/coauthoring/CommandService.ashx`, {
       method: 'POST',

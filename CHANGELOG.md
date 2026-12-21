@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an diesem Projekt. Format nach
 
 ## [Unreleased]
 
+## [3.6.0] — 21.12.2026
+
+### Sicherheit (P1)
+- **Alle Fallback-Geheimnisse entfernt.** Sechs Stellen (JWT_SECRET in guards, nodes zweifach, search; POSTGRES_PASSWORD in db; ONLYOFFICE_JWT_SECRET in onlyoffice) ersetzt durch harten Abbruch über die neue Hilfsfunktion requireEnv: Fehlt eine Pflicht-Variable, startet der Server bewusst nicht mehr mit einem erratbaren Standardwert.
+
+### Behoben
+- **Widersprüchliche Theme-Standardwerte.** Der unbenutzte Scaffold useTheme in src/design/AppShell.tsx startete dunkel und nutzte einen anderen Speicherschlüssel als die App; beide sind auf den verbindlichen Standard hell (Schlüssel eduplanner.theme) gebracht.
+
 ## [3.5.4] — 17.12.2026
 
 ### Behoben

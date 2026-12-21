@@ -1,10 +1,11 @@
 import pg from 'pg';
+import { requireEnv } from './env';
 
 export const pool = new pg.Pool({
   host: process.env.POSTGRES_HOST || 'db',
   port: Number(process.env.POSTGRES_PORT || 5432),
   user: process.env.POSTGRES_USER || 'edu',
-  password: process.env.POSTGRES_PASSWORD || 'edu',
+  password: requireEnv('POSTGRES_PASSWORD'),
   database: process.env.POSTGRES_DB || 'education',
   max: 10,
 });

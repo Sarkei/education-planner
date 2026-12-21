@@ -1,10 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { pool } from './db';
+import { requireEnv } from './env';
 
 export type AuthRequest = Request & { userId?: number; userName?: string; userRole?: string };
 
-const SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
+export const SECRET = requireEnv('JWT_SECRET');
 
 export function signToken(user: { id: number; email: string; name: string; role: string; token_version: number }): string {
   return jwt.sign({ uid: user.id, tv: user.token_version }, SECRET, { expiresIn: '30d' });
